@@ -168,10 +168,28 @@ public sealed class SettingsForm : Window
             RefreshColorInputs();
         };
 
+        void SyncThemeSelector()
+        {
+            var match = themeChoices.FirstOrDefault(t => string.Equals(t.Id, settings.AppTheme, StringComparison.OrdinalIgnoreCase));
+            if (match != null && !Equals(themeSelector.SelectedItem, match))
+                themeSelector.SelectedItem = match;
+        }
+        UiTheme.ThemeChanged += SyncThemeSelector;
+        Closed += (_, _) => UiTheme.ThemeChanged -= SyncThemeSelector;
+
+        void ApplyPresetAndTheme(ThemeColorPreset preset, string themeId)
+        {
+            UiTheme.ApplyColorPreset(settings, preset);
+            settings.AppTheme = themeId;
+            UiTheme.ApplyTheme(themeId, settings, syncCanvasIfPreset: false);
+            SyncThemeSelector();
+            RefreshColorInputs();
+        }
+
         var presetRow = Dialogs.Row(
-            Dialogs.Button("Modern Dark", () => { UiTheme.ApplyColorPreset(settings, ThemeColorPreset.ModernDark); RefreshColorInputs(); }),
-            Dialogs.Button("Modern Light", () => { UiTheme.ApplyColorPreset(settings, ThemeColorPreset.ModernLight); RefreshColorInputs(); }),
-            Dialogs.Button("Classic", () => { UiTheme.ApplyColorPreset(settings, ThemeColorPreset.Classic); RefreshColorInputs(); }));
+            Dialogs.Button("Modern Dark", () => ApplyPresetAndTheme(ThemeColorPreset.ModernDark, "Dark")),
+            Dialogs.Button("Modern Light", () => ApplyPresetAndTheme(ThemeColorPreset.ModernLight, "Light")),
+            Dialogs.Button("Classic", () => ApplyPresetAndTheme(ThemeColorPreset.Classic, "Light")));
         colors.Children.Add(Card("Color presets", presetRow));
 
         foreach (var (p, _, _) in colorBindings)

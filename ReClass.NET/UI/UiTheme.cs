@@ -369,10 +369,7 @@ internal static class UiTheme
 
 	public static void BindResource(AvaloniaObject target, AvaloniaProperty property, string resourceKey)
 	{
-		if (Application.Current is { } app)
-		{
-			target.Bind(property, app.GetResourceObservable(resourceKey));
-		}
+		target.Bind(property, new DynamicResourceExtension(resourceKey));
 	}
 
 	public static Border MakeDivider(bool vertical = true)

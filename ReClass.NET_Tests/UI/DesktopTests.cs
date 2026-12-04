@@ -7,6 +7,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.VisualTree;
 using ReClassNET;
@@ -265,5 +267,63 @@ public class DesktopTests
         var custom = new Settings { BackgroundColor = System.Drawing.Color.FromArgb(255, 16, 32, 48) };
         UiTheme.ApplyTheme("Dark", custom, syncCanvasIfPreset: true);
         Assert.Equal(System.Drawing.Color.FromArgb(255, 16, 32, 48).ToArgb(), custom.BackgroundColor.ToArgb());
+    }
+
+    [AvaloniaFact]
+    public void ThemeSwitchUpdatesDynamicResourcesAndPresetsSwitchAppTheme()
+    {
+        var sidebar = new Border();
+        UiTheme.BindResource(sidebar, Border.BackgroundProperty, "AppSidebarBg");
+        var window = new Window { Content = sidebar };
+        UiTheme.StyleWindow(window);
+        window.Show();
+        var settings = new Settings();
+        var settingsForm = new SettingsForm(settings, new CppTypeMapping());
+        settingsForm.Show();
+        try
+        {
+            UiTheme.ApplyTheme("Dark");
+            Assert.Equal(Color.Parse("#14161B"), ((ISolidColorBrush)window.Background).Color);
+            Assert.Equal(Color.Parse("#181B22"), ((ISolidColorBrush)sidebar.Background).Color);
+
+            UiTheme.ApplyTheme("Light");
+            Assert.Equal(Color.Parse("#F5F7FA"), ((ISolidColorBrush)window.Background).Color);
+            Assert.Equal(Color.Parse("#FFFFFF"), ((ISolidColorBrush)sidebar.Background).Color);
+
+            UiTheme.ApplyTheme("Dark");
+            Assert.Equal(Color.Parse("#14161B"), ((ISolidColorBrush)window.Background).Color);
+            Assert.Equal(Color.Parse("#181B22"), ((ISolidColorBrush)sidebar.Background).Color);
+
+            settingsForm.SettingsTabControl.SelectedIndex = 1;
+            settingsForm.UpdateLayout();
+
+            void ClickPreset(string label)
+            {
+                var btn = settingsForm.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, label));
+                btn.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            }
+
+            ClickPreset("Modern Light");
+            Assert.Equal("Light", settings.AppTheme);
+            Assert.Equal(ThemeVariant.Light, Application.Current.ActualThemeVariant);
+            Assert.Equal(System.Drawing.Color.FromArgb(250, 251, 253).ToArgb(), settings.BackgroundColor.ToArgb());
+            Assert.Equal(Color.Parse("#FFFFFF"), ((ISolidColorBrush)sidebar.Background).Color);
+
+            ClickPreset("Classic");
+            Assert.Equal("Light", settings.AppTheme);
+            Assert.Equal(ThemeVariant.Light, Application.Current.ActualThemeVariant);
+            Assert.Equal(System.Drawing.Color.FromArgb(255, 255, 255).ToArgb(), settings.BackgroundColor.ToArgb());
+
+            ClickPreset("Modern Dark");
+            Assert.Equal("Dark", settings.AppTheme);
+            Assert.Equal(ThemeVariant.Dark, Application.Current.ActualThemeVariant);
+            Assert.Equal(System.Drawing.Color.FromArgb(24, 26, 32).ToArgb(), settings.BackgroundColor.ToArgb());
+            Assert.Equal(Color.Parse("#181B22"), ((ISolidColorBrush)sidebar.Background).Color);
+        }
+        finally
+        {
+            settingsForm.Close();
+            window.Close();
+        }
     }
 }

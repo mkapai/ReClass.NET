@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.Contracts;
 using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Loader;
 using ReClassNET.CodeGenerator;
 using ReClassNET.Core;
 using ReClassNET.DataExchange.ReClass;
@@ -129,17 +132,46 @@ namespace ReClassNET.Plugins
 			plugins.Clear();
 		}
 
+		private sealed class PluginLoadContext : AssemblyLoadContext
+		{
+			private readonly AssemblyDependencyResolver resolver;
+
+			public PluginLoadContext(string pluginPath)
+				: base(isCollectible: true)
+			{
+				resolver = new AssemblyDependencyResolver(pluginPath);
+			}
+
+			protected override Assembly Load(AssemblyName assemblyName)
+			{
+				if (Default.Assemblies.Any(a => string.Equals(a.GetName().Name, assemblyName.Name, StringComparison.OrdinalIgnoreCase)))
+				{
+					return null;
+				}
+
+				var path = resolver.ResolveAssemblyToPath(assemblyName);
+				return path != null ? LoadFromAssemblyPath(path) : null;
+			}
+
+			protected override IntPtr LoadUnmanagedDll(string unmanagedDllName)
+			{
+				var path = resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
+				return path != null ? LoadUnmanagedDllFromPath(path) : IntPtr.Zero;
+			}
+		}
+
 		private static Plugin CreatePluginInstance(string filePath)
 		{
 			Contract.Requires(filePath != null);
 
-			var type = Path.GetFileNameWithoutExtension(filePath);
-			type = type + "." + type + "Ext";
-
-			var handle = Activator.CreateInstanceFrom(filePath, type);
-
-			if (!(handle.Unwrap() is Plugin plugin))
+			var name = Path.GetFileNameWithoutExtension(filePath);
+			var typeName = $"{name}.{name}Ext";
+			var loadContext = new PluginLoadContext(filePath);
+			var assembly = loadContext.LoadFromAssemblyPath(Path.GetFullPath(filePath));
+			var pluginType = assembly.GetType(typeName, throwOnError: false);
+			if (pluginType == null || Activator.CreateInstance(pluginType) is not Plugin plugin)
 			{
+				loadContext.Unload();
 				throw new FileLoadException();
 			}
 			return plugin;
