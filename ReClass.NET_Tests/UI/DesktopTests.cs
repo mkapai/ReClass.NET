@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -8,12 +10,18 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Themes.Fluent;
 using Avalonia.VisualTree;
 using ReClassNET;
+using ReClassNET.CodeGenerator;
 using ReClassNET.Core;
+using ReClassNET.Debugger;
 using ReClassNET.Memory;
+using ReClassNET.MemoryScanner;
 using ReClassNET.Controls;
 using ReClassNET.Forms;
+using ReClassNET.Logger;
 using ReClassNET.Nodes;
 using ReClassNET.Project;
+using ReClassNET.UI;
+using ReClassNET.Util;
 using Xunit;
 
 [assembly: AvaloniaTestApplication(typeof(ReClassNET_Tests.UI.DesktopTestApplication))]
@@ -24,7 +32,12 @@ public sealed class DesktopTestApplication : Application
 {
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<DesktopTestApplication>()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions());
-    public override void Initialize() => Styles.Add(new FluentTheme());
+    public override void Initialize()
+    {
+        Styles.Add(UiTheme.CreateFluentTheme());
+        UiTheme.RegisterResources(Resources);
+        Styles.Add(UiTheme.CreateAppStyles());
+    }
 }
 
 public class DesktopTests
@@ -130,5 +143,120 @@ public class DesktopTests
             Assert.Contains(enumType.Name, labels);
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void MemoryRecordResolveAddressNotifiesAddressStr()
+    {
+        using var core = new CoreFunctionsManager();
+        using var process = new RemoteProcess(core);
+        var record = new MemoryRecord { AddressOrOffset = new IntPtr(0x123456) };
+        var notified = new List<string>();
+        record.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
+
+        record.ResolveAddress(process);
+
+        Assert.Contains(nameof(MemoryRecord.AddressStr), notified);
+        Assert.Equal(new IntPtr(0x123456).ToString(Constants.AddressHexFormat), record.AddressStr);
+    }
+
+    [AvaloniaFact]
+    public void SettingsFormCheckboxesAndThemeDoNotThrowWithoutMainForm()
+    {
+        var settings = new Settings();
+        var form = new SettingsForm(settings, new CppTypeMapping());
+        form.Show();
+        try
+        {
+            foreach (var check in form.GetVisualDescendants().OfType<CheckBox>())
+            {
+                check.IsChecked = !(check.IsChecked ?? false);
+            }
+            UiTheme.ApplyTheme("Light", settings, syncCanvasIfPreset: true);
+            Assert.Equal(System.Drawing.Color.FromArgb(250, 251, 253).ToArgb(), settings.BackgroundColor.ToArgb());
+            UiTheme.ApplyTheme("Dark", settings, syncCanvasIfPreset: true);
+            Assert.Equal(System.Drawing.Color.FromArgb(24, 26, 32).ToArgb(), settings.BackgroundColor.ToArgb());
+        }
+        finally { form.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void SettingsSerializerPersistsAppThemeEncodingAndPluginColor()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"reclass-settings-{Guid.NewGuid():N}.xml");
+        try
+        {
+            var original = new Settings
+            {
+                AppTheme = "Light",
+                RawDataEncoding = Encoding.UTF8,
+                PluginColor = System.Drawing.Color.FromArgb(255, 10, 20, 30)
+            };
+            SettingsSerializer.Save(original, path);
+
+            var loaded = SettingsSerializer.Load(path);
+            Assert.Equal("Light", loaded.AppTheme);
+            Assert.Equal(Encoding.UTF8.WebName, loaded.RawDataEncoding.WebName);
+            Assert.Equal(System.Drawing.Color.FromArgb(255, 10, 20, 30).ToArgb(), loaded.PluginColor.ToArgb());
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [AvaloniaFact]
+    public void ChinesePackKeepsComputerScienceTypeNamesInEnglish()
+    {
+        UiText.Instance.Reload("zh-Hans");
+        try
+        {
+            Assert.Equal("Text8", UiText.Get("Text8"));
+            Assert.Equal("Matrix3x3", UiText.Get("Matrix3x3"));
+            Assert.Equal("Hex16Node", UiText.Get("Hex16Node"));
+            Assert.Equal("Int32", UiText.Get("Int32"));
+            Assert.Equal(nameof(Utf8TextNode), UiText.Get(nameof(Utf8TextNode)));
+            Assert.Equal("设置", UiText.Get("Settings"));
+            Assert.Equal("类", UiText.Get("Classes"));
+        }
+        finally { UiText.Instance.Reload("en"); }
+    }
+
+    [AvaloniaFact]
+    public void FoundCodeAndCodeFormsOpenAndCloseCleanly()
+    {
+        using var core = new CoreFunctionsManager();
+        using var process = new RemoteProcess(core);
+        var found = new FoundCodeForm(process, new IntPtr(0x1000), HardwareBreakpointTrigger.Write);
+        var code = new CodeForm(new CppCodeGenerator(new CppTypeMapping()), Array.Empty<ClassNode>(), Array.Empty<EnumDescription>(), new NullLogger());
+        found.Show();
+        code.Show();
+        try
+        {
+            Assert.True(found.IsVisible);
+            Assert.True(code.IsVisible);
+        }
+        finally
+        {
+            found.Close();
+            code.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void LegacyClassicWhiteCanvasSyncsWithAppThemeWhileCustomColorsStayIntact()
+    {
+        var legacy = new Settings();
+        UiTheme.ApplyColorPreset(legacy, ThemeColorPreset.Classic);
+
+        UiTheme.ApplyTheme("Dark", legacy, syncCanvasIfPreset: true);
+        Assert.Equal(System.Drawing.Color.FromArgb(24, 26, 32).ToArgb(), legacy.BackgroundColor.ToArgb());
+
+        UiTheme.ApplyTheme("Light", legacy, syncCanvasIfPreset: true);
+        Assert.Equal(System.Drawing.Color.FromArgb(250, 251, 253).ToArgb(), legacy.BackgroundColor.ToArgb());
+
+        var custom = new Settings { BackgroundColor = System.Drawing.Color.FromArgb(255, 16, 32, 48) };
+        UiTheme.ApplyTheme("Dark", custom, syncCanvasIfPreset: true);
+        Assert.Equal(System.Drawing.Color.FromArgb(255, 16, 32, 48).ToArgb(), custom.BackgroundColor.ToArgb());
     }
 }

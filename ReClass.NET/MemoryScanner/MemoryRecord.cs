@@ -141,6 +141,7 @@ namespace ReClassNET.MemoryScanner
 				{
 					AddressMode = MemoryRecordAddressMode.Absolute;
 				}
+				NotifyPropertyChanged(nameof(AddressStr));
 			}
 			else if (AddressMode == MemoryRecordAddressMode.Relative)
 			{
@@ -148,6 +149,7 @@ namespace ReClassNET.MemoryScanner
 				if (module != null)
 				{
 					RealAddress = module.Start.Add(addressOrOffset);
+					NotifyPropertyChanged(nameof(AddressStr));
 				}
 			}
 		}
@@ -224,6 +226,7 @@ namespace ReClassNET.MemoryScanner
 			HasChangedValue = ValueStr != PreviousValueStr;
 
 			NotifyPropertyChanged(nameof(ValueStr));
+			NotifyPropertyChanged(nameof(HasChangedValue));
 		}
 
 		public void SetValue(RemoteProcess process, string input, bool isHex)

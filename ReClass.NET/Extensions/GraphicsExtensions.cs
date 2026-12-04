@@ -1,14 +1,22 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using DrawingColor = System.Drawing.Color;
 
 namespace ReClassNET.Extensions;
 
 public static class GraphicsExtensions
 {
-    public static SolidColorBrush ToBrush(this DrawingColor color) =>
-        new(Color.FromArgb(color.A, color.R, color.G, color.B));
+    private static readonly ConcurrentDictionary<int, IBrush> brushCache = new();
+
+    public static IBrush ToBrush(this DrawingColor color) =>
+        brushCache.GetOrAdd(color.ToArgb(), static argb =>
+        {
+            var c = DrawingColor.FromArgb(argb);
+            return new ImmutableSolidColorBrush(Color.FromArgb(c.A, c.R, c.G, c.B));
+        });
 
     internal static FormattedText FormatText(string text, Typeface typeface, DrawingColor color) =>
         new(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, 13, color.ToBrush());

@@ -31,9 +31,11 @@ namespace ReClassNET.DataExchange.ReClass
 
 			ReClassNetFile.SerializeNodesToStream(ms, nodes, logger);
 
+			var clipboard = Program.MainForm?.Clipboard;
+			if (clipboard == null) return;
 			var transfer = new DataTransfer();
 			transfer.Add(DataTransferItem.Create(ClipboardFormat, ms.ToArray()));
-			await Program.MainForm.Clipboard.SetDataAsync(transfer);
+			await clipboard.SetDataAsync(transfer);
 		}
 
 		/// <summary>Pastes nodes from the clipboard.</summary>
@@ -46,7 +48,8 @@ namespace ReClassNET.DataExchange.ReClass
 			Contract.Requires(logger != null);
 			Contract.Ensures(Contract.Result<Tuple<List<ClassNode>, List<BaseNode>>>() != null);
 
-			if (await Program.MainForm.Clipboard.TryGetValueAsync(ClipboardFormat) is byte[] data)
+			var clipboard = Program.MainForm?.Clipboard;
+			if (clipboard != null && await clipboard.TryGetValueAsync(ClipboardFormat) is byte[] data)
 			{
 				using var ms = new MemoryStream(data);
 

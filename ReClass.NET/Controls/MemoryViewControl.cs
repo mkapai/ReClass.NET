@@ -24,14 +24,16 @@ public class MemoryViewControl : Control
     private readonly IconProvider icons = new();
     private readonly MemoryBuffer memory = new();
     private ClassNode node;
+    private BaseNode hoveredNode;
     private Size extent;
     private IntPtr? previewAddress;
     private MemoryPreview preview;
     public event Action<HotSpot> ChangeType;
+    public event Action SelectionChanged;
     public ClassNode Node
     {
         get => node;
-        set { ClearSelection(); spots.Clear(); previewAddress = null; preview = null; ToolTip.SetTip(this,null); node = value; extent = default; InvalidateMeasure(); InvalidateVisual(); }
+        set { ClearSelection(); spots.Clear(); hoveredNode = null; previewAddress = null; preview = null; ToolTip.SetTip(this,null); node = value; extent = default; InvalidateMeasure(); InvalidateVisual(); }
     }
 
     public MemoryViewControl() { Focusable = true; ClipToBounds = true; }
@@ -40,9 +42,10 @@ public class MemoryViewControl : Control
     public override void Render(DrawingContext graphics)
     {
         base.Render(graphics);
-        graphics.FillRectangle(Program.Settings.BackgroundColor.ToBrush(), new Rect(Bounds.Size));
+        var settings = Program.Settings ?? new Settings();
+        graphics.FillRectangle(settings.BackgroundColor.ToBrush(), new Rect(Bounds.Size));
         spots.Clear();
-        if (node == null) return;
+        if (node == null || Program.MonoSpaceFont == null || Program.RemoteProcess == null) return;
         var process = Program.RemoteProcess;
         IntPtr address;
         try { address = process.ParseAddress(node.AddressFormula); }
@@ -52,17 +55,19 @@ public class MemoryViewControl : Control
         var scroll = this.FindAncestorOfType<ScrollViewer>();
         var top = (int)(scroll?.Offset.Y ?? 0);
         var visibleHeight = (int)(scroll?.Viewport.Height ?? Bounds.Height);
+        var visibleWidth = (int)Math.Max(Bounds.Width, scroll?.Viewport.Width ?? 32);
         var context = new DrawContext
         {
-            Settings = Program.Settings, Graphics = graphics, Font = Program.MonoSpaceFont,
+            Settings = settings, Graphics = graphics, Font = Program.MonoSpaceFont,
             IconProvider = icons, Process = process, Memory = memory, Address = address,
             CurrentTime = DateTime.UtcNow, HotSpots = spots,
-            ClientArea = new System.Drawing.Rectangle(0, top, (int)Math.Max(Bounds.Width, 32), Math.Max(32,visibleHeight)),
-            MultipleNodesSelected = selected.Count > 1
+            ClientArea = new System.Drawing.Rectangle(0, top, Math.Max(32, visibleWidth), Math.Max(32, visibleHeight)),
+            MultipleNodesSelected = selected.Count > 1,
+            HoveredNode = hoveredNode
         };
         if (preview != null && ToolTip.GetIsOpen(this)) preview.InvalidateVisual();
         var drawn = node.Draw(context, 0, 0);
-        var size = new Size(drawn.Width + 12, drawn.Height + 8);
+        var size = new Size(drawn.Width + 16, drawn.Height + 12);
         if (size != extent)
         {
             extent = size;
@@ -78,6 +83,7 @@ public class MemoryViewControl : Control
         selected.Clear();
         selected.AddRange(nodes);
         foreach (var item in selected) item.Node.IsSelected = true;
+        SelectionChanged?.Invoke();
         InvalidateVisual();
     }
 
@@ -134,6 +140,12 @@ public class MemoryViewControl : Control
         base.OnPointerMoved(e);
         var p = e.GetPosition(this);
         var hit = spots.LastOrDefault(h => h.Type == HotSpotType.Select && h.Rect.Contains((int)p.X, (int)p.Y));
+        var nextHovered = hit?.Node;
+        if (hoveredNode != nextHovered)
+        {
+            hoveredNode = nextHovered;
+            InvalidateVisual();
+        }
         if (selected.Count < 2 && hit != null && hit.Node.UseMemoryPreviewToolTip(hit,out var address))
         {
             if (previewAddress != address)
@@ -151,6 +163,16 @@ public class MemoryViewControl : Control
         }
     }
 
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        if (hoveredNode != null)
+        {
+            hoveredNode = null;
+            InvalidateVisual();
+        }
+    }
+
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         if (preview != null && ToolTip.GetIsOpen(this))
@@ -163,17 +185,22 @@ public class MemoryViewControl : Control
 
     public async void ShowNodeNameEditBox(BaseNode target)
     {
-        var hit = spots.FirstOrDefault(h => h.Node == target && h.Type == HotSpotType.Edit && h.Id == HotSpot.NameId);
-        if (hit != null) await Edit(hit);
+        try
+        {
+            var hit = spots.FirstOrDefault(h => h.Node == target && h.Type == HotSpotType.Edit && h.Id == HotSpot.NameId);
+            if (hit != null) await Edit(hit);
+        }
+        catch (Exception ex) { Program.Logger?.Log(ex); }
     }
 
     private async Task Edit(HotSpot hit)
     {
-        var value = await Dialogs.Prompt((Window)TopLevel.GetTopLevel(this), UiText.Format("Edit {0}", hit.Node.Name), hit.Text);
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var value = await Dialogs.Prompt(owner, UiText.Format("Edit {0}", hit.Node.Name), hit.Text);
         if (value == null) return;
         hit.Text = value;
         try { hit.Node.Update(hit); }
-        catch (Exception ex) { Program.Logger.Log(ex); }
+        catch (Exception ex) { Program.Logger?.Log(ex); }
         InvalidateVisual();
     }
 }

@@ -46,6 +46,8 @@ namespace ReClassNET.UI
 			pluginNodeTypes.Remove(plugin);
 		}
 
+		public static IReadOnlyList<Type[]> Groups => defaultNodeTypeGroupList;
+
 		public static IEnumerable<Type> Types => defaultNodeTypeGroupList.SelectMany(group => group)
 			.Concat(pluginNodeTypes.Values.SelectMany(group => group));
 	}

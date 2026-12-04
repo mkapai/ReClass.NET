@@ -61,15 +61,11 @@ namespace ReClassNET.Project
 
 		public bool ContainsClass(Guid uuid)
 		{
-			Contract.Requires(uuid != null);
-
 			return classes.Any(c => c.Uuid.Equals(uuid));
 		}
 
 		public ClassNode GetClassByUuid(Guid uuid)
 		{
-			Contract.Requires(uuid != null);
-
 			return classes.First(c => c.Uuid.Equals(uuid));
 		}
 

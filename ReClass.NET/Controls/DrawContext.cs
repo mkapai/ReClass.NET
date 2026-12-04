@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using ReClassNET.Memory;
+using ReClassNET.Nodes;
 using ReClassNET.UI;
 
 namespace ReClassNET.Controls
@@ -24,6 +25,7 @@ namespace ReClassNET.Controls
 		public IntPtr Address { get; set; }
 		public int Level { get; set; }
 		public bool MultipleNodesSelected { get; set; }
+		public BaseNode HoveredNode { get; set; }
 
 		public DrawContext Clone()
 		{
@@ -40,7 +42,8 @@ namespace ReClassNET.Controls
 				HotSpots = HotSpots,
 				Address = Address,
 				Level = Level,
-				MultipleNodesSelected = MultipleNodesSelected
+				MultipleNodesSelected = MultipleNodesSelected,
+				HoveredNode = HoveredNode
 			};
 		}
 	}

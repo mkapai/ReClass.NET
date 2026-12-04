@@ -1,5 +1,7 @@
+using System;
 using System.Diagnostics.Contracts;
 using System.IO;
+using System.Text;
 using System.Xml.Linq;
 
 namespace ReClassNET.Util
@@ -14,7 +16,9 @@ namespace ReClassNET.Util
 
 		#region Read Settings
 
-		public static Settings Load()
+		public static Settings Load() => Load(Path.Combine(PathUtil.SettingsFolderPath, Constants.SettingsFile));
+
+		internal static Settings Load(string path)
 		{
 			EnsureSettingsDirectoryAvailable();
 
@@ -22,8 +26,6 @@ namespace ReClassNET.Util
 
 			try
 			{
-				var path = Path.Combine(PathUtil.SettingsFolderPath, Constants.SettingsFile);
-
 				using var sr = new StreamReader(path);
 
 				var document = XDocument.Load(sr);
@@ -33,6 +35,7 @@ namespace ReClassNET.Util
 				if (general != null)
 				{
 					XElementSerializer.TryRead(general, nameof(settings.InterfaceLanguage), e => settings.InterfaceLanguage = XElementSerializer.ToString(e));
+					XElementSerializer.TryRead(general, nameof(settings.AppTheme), e => settings.AppTheme = XElementSerializer.ToString(e));
 					XElementSerializer.TryRead(general, nameof(settings.LastProcess), e => settings.LastProcess = XElementSerializer.ToString(e));
 					XElementSerializer.TryRead(general, nameof(settings.StayOnTop), e => settings.StayOnTop = XElementSerializer.ToBool(e));
 					XElementSerializer.TryRead(general, nameof(settings.RunAsAdmin), e => settings.RunAsAdmin = XElementSerializer.ToBool(e));
@@ -45,6 +48,15 @@ namespace ReClassNET.Util
 					XElementSerializer.TryRead(display, nameof(settings.ShowNodeOffset), e => settings.ShowNodeOffset = XElementSerializer.ToBool(e));
 					XElementSerializer.TryRead(display, nameof(settings.ShowNodeText), e => settings.ShowNodeText = XElementSerializer.ToBool(e));
 					XElementSerializer.TryRead(display, nameof(settings.HighlightChangedValues), e => settings.HighlightChangedValues = XElementSerializer.ToBool(e));
+					XElementSerializer.TryRead(display, nameof(settings.RawDataEncoding), e =>
+					{
+						var name = XElementSerializer.ToString(e);
+						if (!string.IsNullOrWhiteSpace(name))
+						{
+							try { settings.RawDataEncoding = Encoding.GetEncoding(name); }
+							catch (ArgumentException) { }
+						}
+					});
 					XElementSerializer.TryRead(display, nameof(settings.ShowCommentFloat), e => settings.ShowCommentFloat = XElementSerializer.ToBool(e));
 					XElementSerializer.TryRead(display, nameof(settings.ShowCommentInteger), e => settings.ShowCommentInteger = XElementSerializer.ToBool(e));
 					XElementSerializer.TryRead(display, nameof(settings.ShowCommentPointer), e => settings.ShowCommentPointer = XElementSerializer.ToBool(e));
@@ -69,6 +81,7 @@ namespace ReClassNET.Util
 					XElementSerializer.TryRead(colors, nameof(settings.CommentColor), e => settings.CommentColor = XElementSerializer.ToColor(e));
 					XElementSerializer.TryRead(colors, nameof(settings.TextColor), e => settings.TextColor = XElementSerializer.ToColor(e));
 					XElementSerializer.TryRead(colors, nameof(settings.VTableColor), e => settings.VTableColor = XElementSerializer.ToColor(e));
+					XElementSerializer.TryRead(colors, nameof(settings.PluginColor), e => settings.PluginColor = XElementSerializer.ToColor(e));
 				}
 				var customData = root?.Element(XmlCustomDataElement);
 				if (customData != null)
@@ -94,7 +107,12 @@ namespace ReClassNET.Util
 
 			EnsureSettingsDirectoryAvailable();
 
-			var path = Path.Combine(PathUtil.SettingsFolderPath, Constants.SettingsFile);
+			Save(settings, Path.Combine(PathUtil.SettingsFolderPath, Constants.SettingsFile));
+		}
+
+		internal static void Save(Settings settings, string path)
+		{
+			Contract.Requires(settings != null);
 
 			using var sw = new StreamWriter(path);
 
@@ -106,6 +124,7 @@ namespace ReClassNET.Util
 					new XElement(
 						XmlGeneralElement,
 						XElementSerializer.ToXml(nameof(settings.InterfaceLanguage), settings.InterfaceLanguage),
+						XElementSerializer.ToXml(nameof(settings.AppTheme), settings.AppTheme),
 						XElementSerializer.ToXml(nameof(settings.LastProcess), settings.LastProcess),
 						XElementSerializer.ToXml(nameof(settings.StayOnTop), settings.StayOnTop),
 						XElementSerializer.ToXml(nameof(settings.RunAsAdmin), settings.RunAsAdmin),
@@ -117,6 +136,7 @@ namespace ReClassNET.Util
 						XElementSerializer.ToXml(nameof(settings.ShowNodeOffset), settings.ShowNodeOffset),
 						XElementSerializer.ToXml(nameof(settings.ShowNodeText), settings.ShowNodeText),
 						XElementSerializer.ToXml(nameof(settings.HighlightChangedValues), settings.HighlightChangedValues),
+						XElementSerializer.ToXml(nameof(settings.RawDataEncoding), settings.RawDataEncoding.WebName),
 						XElementSerializer.ToXml(nameof(settings.ShowCommentFloat), settings.ShowCommentFloat),
 						XElementSerializer.ToXml(nameof(settings.ShowCommentInteger), settings.ShowCommentInteger),
 						XElementSerializer.ToXml(nameof(settings.ShowCommentPointer), settings.ShowCommentPointer),
@@ -139,7 +159,8 @@ namespace ReClassNET.Util
 						XElementSerializer.ToXml(nameof(settings.IndexColor), settings.IndexColor),
 						XElementSerializer.ToXml(nameof(settings.CommentColor), settings.CommentColor),
 						XElementSerializer.ToXml(nameof(settings.TextColor), settings.TextColor),
-						XElementSerializer.ToXml(nameof(settings.VTableColor), settings.VTableColor)
+						XElementSerializer.ToXml(nameof(settings.VTableColor), settings.VTableColor),
+						XElementSerializer.ToXml(nameof(settings.PluginColor), settings.PluginColor)
 					),
 					settings.CustomData.Serialize(XmlCustomDataElement)
 				)

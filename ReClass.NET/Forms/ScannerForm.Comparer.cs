@@ -16,12 +16,14 @@ namespace ReClassNET.Forms
 			Contract.Ensures(Contract.Result<IScanComparer>() != null);
 
 			var compareType = (ScanCompareType)compare.SelectedItem;
+			var checkFirstInputField = compareType is not (ScanCompareType.Unknown or ScanCompareType.Changed or ScanCompareType.NotChanged or ScanCompareType.Increased or ScanCompareType.IncreasedOrEqual or ScanCompareType.Decreased or ScanCompareType.DecreasedOrEqual);
 			var checkBothInputFields = compareType == ScanCompareType.Between || compareType == ScanCompareType.BetweenOrEqual;
 
 			if (settings.ValueType == ScanValueType.Byte || settings.ValueType == ScanValueType.Short || settings.ValueType == ScanValueType.Integer || settings.ValueType == ScanValueType.Long)
 			{
 				var numberStyle = hex.IsChecked == true ? NumberStyles.HexNumber : NumberStyles.Integer;
-				if (!long.TryParse((first.Text ?? ""), numberStyle, null, out var value1)) throw new FormatException(UiText.Format("Invalid scan value: {0}", first.Text));
+				long value1 = 0;
+				if (!long.TryParse((first.Text ?? ""), numberStyle, null, out value1) && checkFirstInputField) throw new FormatException(UiText.Format("Invalid scan value: {0}", first.Text));
 				if (!long.TryParse((second.Text ?? ""), numberStyle, null, out var value2) && checkBothInputFields) throw new FormatException(UiText.Format("Invalid scan value: {0}", second.Text));
 
 				if (compareType == ScanCompareType.Between || compareType == ScanCompareType.BetweenOrEqual)
@@ -63,7 +65,8 @@ namespace ReClassNET.Forms
 				}
 
 				var nf1 = NumberFormat.GuessNumberFormat((first.Text ?? ""));
-				if (!double.TryParse((first.Text ?? ""), NumberStyles.Float, nf1, out var value1)) throw new FormatException(UiText.Format("Invalid scan value: {0}", first.Text));
+				double value1 = 0;
+				if (!double.TryParse((first.Text ?? ""), NumberStyles.Float, nf1, out value1) && checkFirstInputField) throw new FormatException(UiText.Format("Invalid scan value: {0}", first.Text));
 				var nf2 = NumberFormat.GuessNumberFormat((second.Text ?? ""));
 				if (!double.TryParse((second.Text ?? ""), NumberStyles.Float, nf2, out var value2) && checkBothInputFields) throw new FormatException(UiText.Format("Invalid scan value: {0}", second.Text));
 

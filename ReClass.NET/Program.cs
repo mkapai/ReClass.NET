@@ -56,11 +56,21 @@ public static class Program
         {
             Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => GlobalWindowManager.AddWindow(window));
             Window.WindowClosedEvent.AddClassHandler<Window>((window, _) => GlobalWindowManager.RemoveWindow(window));
-            Styles.Add(new FluentTheme());
+            Styles.Add(UiTheme.CreateFluentTheme());
+            UiTheme.RegisterResources(Resources);
+            Styles.Add(UiTheme.CreateAppStyles());
             Styles.Add(new Avalonia.Markup.Xaml.Styling.StyleInclude(new Uri("avares://ReClass.NET/"))
             {
                 Source = new Uri("avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml")
             });
+            UiTheme.ApplyTheme(Settings?.AppTheme ?? "Dark", Settings, syncCanvasIfPreset: true);
+            ActualThemeVariantChanged += (_, _) =>
+            {
+                if (string.Equals(Settings?.AppTheme, "System", StringComparison.OrdinalIgnoreCase))
+                {
+                    UiTheme.ApplyTheme("System", Settings, syncCanvasIfPreset: true);
+                }
+            };
         }
 
         public override void OnFrameworkInitializationCompleted()
@@ -70,9 +80,11 @@ public static class Program
                 try
                 {
                     NativeMethods.EnableDebugPrivileges();
-                    var face = new Typeface(OperatingSystem.IsWindows() ? "Consolas" : "DejaVu Sans Mono,monospace");
+                    var face = new Typeface(OperatingSystem.IsWindows()
+                        ? "Cascadia Mono, Consolas, Courier New, monospace"
+                        : "JetBrains Mono, DejaVu Sans Mono, monospace");
                     var cell = new FormattedText("0", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 13, Brushes.Black);
-                    MonoSpaceFont = new FontEx { Font = face, Width = (int)Math.Ceiling(cell.Width), Height = Math.Max(16, (int)Math.Ceiling(cell.Height)) };
+                    MonoSpaceFont = new FontEx { Font = face, Width = (int)Math.Ceiling(cell.Width), Height = Math.Max(20, (int)Math.Ceiling(cell.Height) + 4) };
                     Logger = new GuiLogger();
                     RemoteProcess = new RemoteProcess(new CoreFunctionsManager());
                     desktop.MainWindow = MainForm = new MainForm();

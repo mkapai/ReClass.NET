@@ -1,11 +1,15 @@
 using System;
-using System.Data;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics.Contracts;
-using System.Drawing;
 using System.Linq;
 using System.Text;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
 using Avalonia.Controls.Templates;
+using Avalonia.Data;
+using Avalonia.Layout;
 using Avalonia.Threading;
 using ReClassNET.Debugger;
 using ReClassNET.Extensions;
@@ -23,13 +27,40 @@ namespace ReClassNET.Forms
 			public DisassembledInstruction[] Instructions { get; set; }
 		}
 
+		private sealed class FoundCodeRecord : INotifyPropertyChanged
+		{
+			private int counter = 1;
+			public int Counter
+			{
+				get => counter;
+				set
+				{
+					if (counter == value) return;
+					counter = value;
+					PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Counter)));
+				}
+			}
+
+			public string AddressStr { get; init; }
+			public string Instruction { get; init; }
+			public FoundCodeInfo Info { get; init; }
+
+			public event PropertyChangedEventHandler PropertyChanged;
+		}
+
 		public delegate void StopEventHandler(object sender, EventArgs e);
 
 		private readonly RemoteProcess process;
-		
-		private readonly DataTable data;
+		private readonly ObservableCollection<FoundCodeRecord> recordItems = new();
 		private readonly ListBox records = new();
-		private readonly TextBox infoTextBox = new() { IsReadOnly = true, AcceptsReturn = true };
+		private readonly TextBox infoTextBox = new()
+		{
+			IsReadOnly = true,
+			AcceptsReturn = true,
+			FontFamily = UiTheme.GetMonoFontFamily()
+		};
+		private readonly TextBlock statusLabel = new() { [!TextBlock.TextProperty] = UiText.Bind("Active") };
+		private readonly Ellipse statusDot = new() { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center };
 		private volatile bool acceptNewRecords = true;
 
 		public event StopEventHandler Stop;
@@ -41,21 +72,86 @@ namespace ReClassNET.Forms
 			this.process = process;
 
 			this[!TitleProperty] = UiText.Bind(trigger == HardwareBreakpointTrigger.Write ? "Find writes to {0}" : "Find accesses to {0}", address.ToString(Constants.AddressHexFormat));
-			Icon = Dialogs.AppIcon; Width = 700; Height = 560;
-			data = new DataTable();
-			data.Columns.Add("counter", typeof(int));
-			data.Columns.Add("instruction", typeof(string));
-			data.Columns.Add("info", typeof(FoundCodeInfo));
+			UiTheme.StyleWindow(this);
+			Width = 760;
+			Height = 600;
 
-			records.ItemsSource = data.DefaultView;
-			records.ItemTemplate = new FuncDataTemplate<DataRowView>((row, _) => new TextBlock { Text = $"{row["counter"]}    {row["instruction"]}" });
+			var mono = UiTheme.GetMonoFontFamily();
+			records.ItemsSource = recordItems;
+			records.ItemTemplate = new FuncDataTemplate<FoundCodeRecord>((row, _) =>
+			{
+				if (row == null) return null;
+				var rowGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("70,150,*") };
+				var count = new TextBlock { FontFamily = mono, [!TextBlock.TextProperty] = new Binding(nameof(row.Counter)) };
+				var addr = new TextBlock { FontFamily = mono, Text = row.AddressStr };
+				UiTheme.BindResource(addr, TextBlock.ForegroundProperty, "AppSuccessBrush");
+				var instr = new TextBlock { FontFamily = mono, Text = row.Instruction, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
+				Grid.SetColumn(count, 0);
+				Grid.SetColumn(addr, 1);
+				Grid.SetColumn(instr, 2);
+				rowGrid.Children.Add(count);
+				rowGrid.Children.Add(addr);
+				rowGrid.Children.Add(instr);
+				return rowGrid;
+			});
 			records.SelectionChanged += foundCodeDataGridView_SelectionChanged;
-			var grid = new Grid { RowDefinitions = new RowDefinitions("*,*") };
-			grid.Children.Add(records); Grid.SetRow(infoTextBox,1); grid.Children.Add(infoTextBox);
-			Content = Dialogs.Panel(grid,bottom: Dialogs.Row(Dialogs.Button("Stop",StopRecording),
-				Dialogs.Button("Create function",() => createFunctionButton_Click(this,EventArgs.Empty)), Dialogs.Button("Close",Close)));
-			Closed += (_,_) => StopRecording();
+
+			var headerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("70,150,*") };
+			void AddCol(int col, string key)
+			{
+				var tb = new TextBlock { [!TextBlock.TextProperty] = UiText.Bind(key), FontWeight = Avalonia.Media.FontWeight.SemiBold, FontSize = 12 };
+				tb.Classes.Add("muted");
+				Grid.SetColumn(tb, col);
+				headerGrid.Children.Add(tb);
+			}
+			AddCol(0, "Count");
+			AddCol(1, "Address");
+			AddCol(2, "Instruction");
+			var listHeader = new Border { Classes = { "table-header" }, Child = headerGrid };
+
+			var listDock = new DockPanel();
+			DockPanel.SetDock(listHeader, Dock.Top);
+			listDock.Children.Add(listHeader);
+			listDock.Children.Add(records);
+			var listBorder = new Border
+			{
+				BorderThickness = new Thickness(1),
+				CornerRadius = new CornerRadius(6),
+				ClipToBounds = true,
+				Child = listDock
+			};
+			UiTheme.BindResource(listBorder, Border.BorderBrushProperty, "AppBorderBrush");
+
+			var grid = new Grid { RowDefinitions = new RowDefinitions("*,6,*") };
+			var splitter = new GridSplitter { ResizeDirection = GridResizeDirection.Rows };
+			grid.Children.Add(listBorder);
+			Grid.SetRow(splitter, 1);
+			grid.Children.Add(splitter);
+			Grid.SetRow(infoTextBox, 2);
+			grid.Children.Add(infoTextBox);
+
+			UiTheme.BindResource(statusDot, Shape.FillProperty, "AppSuccessBrush");
+			var statusBadge = UiTheme.MakeBadge(statusLabel);
+			var statusRow = Dialogs.Row(statusDot, statusBadge);
+
+			var bottom = new DockPanel();
+			var actions = Dialogs.RightRow(
+				Dialogs.Button("Copy details", async () =>
+				{
+					if (!string.IsNullOrEmpty(infoTextBox.Text) && Clipboard != null)
+						await Clipboard.SetTextAsync(infoTextBox.Text);
+				}),
+				Dialogs.Button("Stop", StopRecording),
+				Dialogs.PrimaryButton("Create function", () => createFunctionButton_Click(this, EventArgs.Empty)),
+				Dialogs.Button("Close", Close));
+			DockPanel.SetDock(actions, Dock.Right);
+			bottom.Children.Add(actions);
+			bottom.Children.Add(statusRow);
+
+			Content = Dialogs.Panel(grid, bottom: bottom);
+			Closed += (_, _) => StopRecording();
 		}
+
 		private void foundCodeDataGridView_SelectionChanged(object sender, EventArgs e)
 		{
 			var info = GetSelectedInfo();
@@ -136,26 +232,24 @@ namespace ReClassNET.Forms
 			var node = LinkedWindowFeatures.CreateClassAtAddress(functionStartAddress, false);
 			node.AddNode(new FunctionNode
 			{
-				Comment = info.Instructions[2].Instruction
+				Comment = info.Instructions[2]?.Instruction ?? string.Empty
 			});
 		}
 
-		private FoundCodeInfo GetSelectedInfo() => (records.SelectedItem as DataRowView)?["info"] as FoundCodeInfo;
+		private FoundCodeInfo GetSelectedInfo() => (records.SelectedItem as FoundCodeRecord)?.Info;
 
 		private void StopRecording()
 		{
 			acceptNewRecords = false;
+			UiTheme.BindResource(statusDot, Shape.FillProperty, "AppTextMuted");
+			statusLabel[!TextBlock.TextProperty] = UiText.Bind("Stopped");
 
 			Stop?.Invoke(this, EventArgs.Empty);
 		}
 
 		public void AddRecord(ExceptionDebugInfo? context)
 		{
-			if (context == null)
-			{
-				return;
-			}
-			if (!acceptNewRecords)
+			if (context == null || !acceptNewRecords)
 			{
 				return;
 			}
@@ -163,46 +257,47 @@ namespace ReClassNET.Forms
 			if (!Dispatcher.UIThread.CheckAccess())
 			{
 				Dispatcher.UIThread.Post(() => AddRecord(context));
-
 				return;
 			}
 
-			var row = data.AsEnumerable().FirstOrDefault(r => r.Field<FoundCodeInfo>("info").DebugInfo.ExceptionAddress == context.Value.ExceptionAddress);
-			if (row != null)
+			var existing = recordItems.FirstOrDefault(r => r.Info.DebugInfo.ExceptionAddress == context.Value.ExceptionAddress);
+			if (existing != null)
 			{
-				row["counter"] = row.Field<int>("counter") + 1;
+				existing.Counter++;
+				return;
 			}
-			else
+
+			var disassembler = new Disassembler(process.CoreFunctions);
+
+			var causedByInstruction = disassembler.RemoteGetPreviousInstruction(process, context.Value.ExceptionAddress);
+			if (causedByInstruction == null)
 			{
-				var disassembler = new Disassembler(process.CoreFunctions);
+				return;
+			}
 
-				var causedByInstruction = disassembler.RemoteGetPreviousInstruction(process, context.Value.ExceptionAddress);
-				if (causedByInstruction == null)
-				{
-					return;
-				}
+			var instructions = new DisassembledInstruction[5];
+			instructions[2] = causedByInstruction;
+			instructions[1] = disassembler.RemoteGetPreviousInstruction(process, instructions[2].Address);
+			if (instructions[1] != null) instructions[0] = disassembler.RemoteGetPreviousInstruction(process, instructions[1].Address);
 
-				var instructions = new DisassembledInstruction[5];
-				instructions[2] = causedByInstruction;
-				instructions[1] = disassembler.RemoteGetPreviousInstruction(process, instructions[2].Address);
-				if (instructions[1] != null) instructions[0] = disassembler.RemoteGetPreviousInstruction(process, instructions[1].Address);
+			var i = 3;
+			foreach (var instruction in disassembler.RemoteDisassembleCode(process, context.Value.ExceptionAddress, 2 * Disassembler.MaximumInstructionLength, 2))
+			{
+				if (i >= instructions.Length) break;
+				instructions[i++] = instruction;
+			}
 
-				var i = 3;
-				foreach (var instruction in disassembler.RemoteDisassembleCode(process, context.Value.ExceptionAddress, 2 * Disassembler.MaximumInstructionLength, 2))
-				{
-					instructions[i++] = instruction;
-				}
-
-				row = data.NewRow();
-				row["counter"] = 1;
-				row["instruction"] = causedByInstruction.Instruction;
-				row["info"] = new FoundCodeInfo
+			var record = new FoundCodeRecord
+			{
+				AddressStr = causedByInstruction.Address.ToString(Constants.AddressHexFormat),
+				Instruction = causedByInstruction.Instruction,
+				Info = new FoundCodeInfo
 				{
 					DebugInfo = context.Value,
 					Instructions = instructions
-				};
-				data.Rows.Add(row);
-			}
+				}
+			};
+			recordItems.Add(record);
 		}
 	}
 }

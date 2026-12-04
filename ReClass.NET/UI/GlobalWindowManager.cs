@@ -34,7 +34,7 @@ namespace ReClassNET.UI
 
 			windows.Add(form);
 
-			form.Topmost = Program.Settings.StayOnTop;
+			form.Topmost = Program.Settings?.StayOnTop == true;
 
 			WindowAdded?.Invoke(null, new GlobalWindowManagerEventArgs(form));
 		}

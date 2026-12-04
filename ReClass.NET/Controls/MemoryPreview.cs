@@ -42,12 +42,14 @@ internal sealed class MemoryPreview : Control
 
     public override void Render(DrawingContext graphics)
     {
-        graphics.FillRectangle(context.Settings.BackgroundColor.ToBrush(), new Avalonia.Rect(Bounds.Size));
+        var rect = new Avalonia.Rect(Bounds.Size);
+        graphics.FillRectangle(context.Settings.BackgroundColor.ToBrush(), rect);
         context.Graphics = graphics;
         context.ClientArea = new System.Drawing.Rectangle(0,0,(int)Bounds.Width,(int)Bounds.Height);
         context.CurrentTime = DateTime.UtcNow;
         context.HotSpots.Clear();
         context.Memory.UpdateFrom(context.Process,context.Address);
         for (var i = 0; i < nodes.Count; ++i) nodes[i].Draw(context,0,i * context.Font.Height);
+        graphics.DrawRectangle(new Pen(context.Settings.TypeColor.ToBrush(), 1), rect.Deflate(0.5));
     }
 }

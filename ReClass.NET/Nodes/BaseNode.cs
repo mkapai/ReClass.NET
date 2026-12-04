@@ -280,7 +280,7 @@ namespace ReClassNET.Nodes
 			Contract.Requires(context.Memory != null);
 			Contract.Requires(text != null);
 
-			if (spot.Top > context.ClientArea.Bottom || spot.Bottom < 0)
+			if (spot.Top > context.ClientArea.Bottom || spot.Bottom < context.ClientArea.Top)
 			{
 				return;
 			}
@@ -318,7 +318,7 @@ namespace ReClassNET.Nodes
 			var width = formatted == null ? Math.Max(text.Length, hitId != HotSpot.NoneId ? 1 : 0) * context.Font.Width
 				: (int)Math.Ceiling(formatted.WidthIncludingTrailingWhitespace);
 
-			if (y >= -context.Font.Height && y + context.Font.Height <= context.ClientArea.Bottom + context.Font.Height)
+			if (y + context.Font.Height >= context.ClientArea.Top && y <= context.ClientArea.Bottom)
 			{
 				if (hitId != HotSpot.NoneId)
 				{
@@ -326,7 +326,9 @@ namespace ReClassNET.Nodes
 					AddHotSpot(context, rect, text, hitId, HotSpotType.Edit);
 				}
 
-				context.Graphics.DrawText(formatted ?? GraphicsExtensions.FormatText(text, context.Font.Font, color), new Avalonia.Point(x, y));
+				var run = formatted ?? GraphicsExtensions.FormatText(text, context.Font.Font, color);
+				var textY = y + Math.Max(0, (context.Font.Height - run.Height) / 2.0);
+				context.Graphics.DrawText(run, new Avalonia.Point(x, textY));
 			}
 
 			return x + width;
@@ -366,16 +368,21 @@ namespace ReClassNET.Nodes
 			Contract.Requires(context != null);
 			Contract.Requires(context.Graphics != null);
 
-			if (y > context.ClientArea.Bottom || y + height < 0 || IsWrapped)
+			if (y > context.ClientArea.Bottom || y + height < context.ClientArea.Top || IsWrapped)
 			{
 				return;
 			}
 
 			if (IsSelected)
 			{
-				var brush = context.Settings.SelectedColor;
-
-				context.Graphics.FillRectangle(brush, 0, y, context.ClientArea.Right, height);
+				context.Graphics.FillRectangle(context.Settings.SelectedColor, 0, y, context.ClientArea.Right, height);
+				context.Graphics.FillRectangle(context.Settings.TypeColor, 0, y, 3, height);
+			}
+			else if (context.HoveredNode == this)
+			{
+				var sel = context.Settings.SelectedColor;
+				var hoverColor = Color.FromArgb(95, sel.R, sel.G, sel.B);
+				context.Graphics.FillRectangle(hoverColor, 0, y, context.ClientArea.Right, height);
 			}
 
 			AddHotSpot(context, new Rectangle(0, y, context.ClientArea.Right - (IsSelected ? 16 : 0), height), string.Empty, HotSpot.NoneId, HotSpotType.Select);
@@ -402,12 +409,13 @@ namespace ReClassNET.Nodes
 
 			var size = context.IconProvider.Dimensions;
 
-			if (y > context.ClientArea.Bottom || y + size < 0)
+			if (y > context.ClientArea.Bottom || y + size < context.ClientArea.Top)
 			{
 				return x + size;
 			}
 
-			context.Graphics.DrawImage(icon, new Avalonia.Rect(x + 2, y, size, size));
+			var iconY = y + Math.Max(0, (context.Font.Height - size) / 2.0);
+			context.Graphics.DrawImage(icon, new Avalonia.Rect(x + 2, iconY, size, size));
 
 			if (id != HotSpot.NoneId)
 			{
@@ -427,7 +435,7 @@ namespace ReClassNET.Nodes
 			Contract.Requires(context != null);
 			Contract.Requires(context.Graphics != null);
 
-			if (y > context.ClientArea.Bottom || y + context.IconProvider.Dimensions < 0)
+			if (y > context.ClientArea.Bottom || y + context.IconProvider.Dimensions < context.ClientArea.Top)
 			{
 				return x + context.IconProvider.Dimensions;
 			}
@@ -444,7 +452,7 @@ namespace ReClassNET.Nodes
 			Contract.Requires(context != null);
 			Contract.Requires(context.Graphics != null);
 
-			if (context.MultipleNodesSelected || y > context.ClientArea.Bottom || y + context.IconProvider.Dimensions < 0 || IsWrapped)
+			if (context.MultipleNodesSelected || y > context.ClientArea.Bottom || y + context.IconProvider.Dimensions < context.ClientArea.Top || IsWrapped)
 			{
 				return;
 			}
@@ -463,7 +471,7 @@ namespace ReClassNET.Nodes
 			Contract.Requires(context != null);
 			Contract.Requires(context.Graphics != null);
 
-			if (y > context.ClientArea.Bottom || y + context.IconProvider.Dimensions < 0 || IsWrapped)
+			if (y > context.ClientArea.Bottom || y + context.IconProvider.Dimensions < context.ClientArea.Top || IsWrapped)
 			{
 				return;
 			}

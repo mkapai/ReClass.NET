@@ -74,6 +74,45 @@ namespace ReClassNET.Forms
 			Program.Settings.LastProcess = Program.RemoteProcess.UnderlayingProcess.Name;
 		}
 
+		private void UpdateClassNodesHandler(BaseNode node)
+		{
+			projectView.UpdateClassNode((ClassNode)node);
+		}
+
+		private void OnProjectClassAdded(ClassNode c)
+		{
+			projectView.AddClass(c);
+			c.NodesChanged += UpdateClassNodesHandler;
+			c.NameChanged += UpdateClassNodesHandler;
+		}
+
+		private void OnProjectClassRemoved(ClassNode c)
+		{
+			projectView.RemoveClass(c);
+			if (CurrentClassNode == c) CurrentClassNode = currentProject.Classes.FirstOrDefault();
+			c.NodesChanged -= UpdateClassNodesHandler;
+			c.NameChanged -= UpdateClassNodesHandler;
+		}
+
+		private void OnProjectEnumAdded(EnumDescription e) => projectView.AddEnum(e);
+
+		private void OnProjectEnumRemoved(EnumDescription e) => projectView.RemoveEnum(e);
+
+		private void DetachProjectEvents()
+		{
+			if (currentProject == null) return;
+			ClassNode.ClassCreated -= currentProject.AddClass;
+			currentProject.ClassAdded -= OnProjectClassAdded;
+			currentProject.ClassRemoved -= OnProjectClassRemoved;
+			currentProject.EnumAdded -= OnProjectEnumAdded;
+			currentProject.EnumRemoved -= OnProjectEnumRemoved;
+			foreach (var c in currentProject.Classes)
+			{
+				c.NodesChanged -= UpdateClassNodesHandler;
+				c.NameChanged -= UpdateClassNodesHandler;
+			}
+		}
+
 		/// <summary>Sets the current project.</summary>
 		/// <param name="newProject">The new project.</param>
 		public void SetProject(ReClassNetProject newProject)
@@ -85,32 +124,18 @@ namespace ReClassNET.Forms
 				return;
 			}
 
-			if (currentProject != null)
-			{
-				ClassNode.ClassCreated -= currentProject.AddClass;
-			}
-
-			void UpdateClassNodes(BaseNode node)
-			{
-				projectView.UpdateClassNode((ClassNode)node);
-			}
+			DetachProjectEvents();
 
 			currentProject = newProject;
-			currentProject.ClassAdded += c =>
+			currentProject.ClassAdded += OnProjectClassAdded;
+			currentProject.ClassRemoved += OnProjectClassRemoved;
+			currentProject.EnumAdded += OnProjectEnumAdded;
+			currentProject.EnumRemoved += OnProjectEnumRemoved;
+			foreach (var c in currentProject.Classes)
 			{
-				projectView.AddClass(c);
-				c.NodesChanged += UpdateClassNodes;
-				c.NameChanged += UpdateClassNodes;
-			};
-			currentProject.ClassRemoved += c =>
-			{
-				projectView.RemoveClass(c);
-				if (CurrentClassNode == c) CurrentClassNode = currentProject.Classes.FirstOrDefault();
-				c.NodesChanged -= UpdateClassNodes;
-				c.NameChanged -= UpdateClassNodes;
-			};
-			currentProject.EnumAdded += e => { projectView.AddEnum(e); };
-			currentProject.EnumRemoved += e => { projectView.RemoveEnum(e); };
+				c.NodesChanged += UpdateClassNodesHandler;
+				c.NameChanged += UpdateClassNodesHandler;
+			}
 
 			ClassNode.ClassCreated += currentProject.AddClass;
 
@@ -125,9 +150,13 @@ namespace ReClassNET.Forms
 		/// <param name="callback">The function to call afterwards.</param>
 		private async void AskAddOrInsertBytes(string title, Action<int> callback)
 		{
-			var input = await Dialogs.Prompt(this, UiText.Format("{0} (bytes)", UiText.Get(title)), "8");
-			if (input == null) return;
-			if (int.TryParse(input, out var bytes) && bytes > 0) callback(bytes);
+			try
+			{
+				var input = await Dialogs.Prompt(this, UiText.Format("{0} (bytes)", UiText.Get(title)), "8");
+				if (input == null) return;
+				if (int.TryParse(input, out var bytes) && bytes > 0) callback(bytes);
+			}
+			catch (Exception ex) { Program.Logger.Log(ex); }
 		}
 
 		/// <summary>
@@ -330,16 +359,22 @@ namespace ReClassNET.Forms
 
 		private async void CopySelectedNodesToClipboard()
 		{
-			var selectedNodes = memoryViewControl.GetSelectedNodes();
-			if (selectedNodes.Count > 0)
+			try
 			{
-				await ReClassClipboard.Copy(selectedNodes.Select(h => h.Node), Program.Logger);
+				var selectedNodes = memoryViewControl.GetSelectedNodes();
+				if (selectedNodes.Count > 0)
+				{
+					await ReClassClipboard.Copy(selectedNodes.Select(h => h.Node), Program.Logger);
+				}
 			}
+			catch (Exception ex) { Program.Logger.Log(ex); }
 		}
 
 		private async void PasteNodeFromClipboardToSelection()
 		{
-			var (classNodes, nodes) = await ReClassClipboard.Paste(CurrentProject, Program.Logger);
+			try
+			{
+				var (classNodes, nodes) = await ReClassClipboard.Paste(CurrentProject, Program.Logger);
 			foreach (var pastedClassNode in classNodes)
 			{
 				if (!CurrentProject.ContainsClass(pastedClassNode.Uuid))
@@ -383,6 +418,8 @@ namespace ReClassNET.Forms
 					containerNode.EndUpdate();
 				}
 			}
+			}
+			catch (Exception ex) { Program.Logger.Log(ex); }
 		}
 
 		private void EditSelectedNodeName()

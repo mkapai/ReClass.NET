@@ -93,6 +93,10 @@ internal sealed class UiText : INotifyPropertyChanged
         CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo(chosen.Culture);
         CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture;
         PropertyChanged?.Invoke(this, new(nameof(Active)));
+        if (Program.MainForm is { } mainForm)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(mainForm.InvalidateMemoryView);
+        }
     }
 
     internal static string Get(string english) => Instance.Active.Translate(english);
