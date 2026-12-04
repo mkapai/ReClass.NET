@@ -62,6 +62,20 @@ Install the x64 .NET 10 Runtime. Run `ReClass.NET.exe` on Windows or `./ReClass.
 
 Managed plugins which use the old WinForms UI or GDI+ icons need to be rebuilt against the .NET 10 host and Avalonia controls. Windows PDB symbols use the existing DIA backend on Windows.
 
+## Interface language
+
+In **Tools → Settings → General**, choose **System default**, **English** or **简体中文**. Switching updates open windows immediately. The editor remembers the selection when it exits.
+
+To install or edit a language pack, place a UTF-8 JSON file in `Languages/` beside the executable and click **Reload language packs**. The [Simplified Chinese pack](ReClass.NET/Languages/zh-Hans.json) is included in the single executable and can be used as a template. An external pack with the same culture replaces it. Entries use the original English UI text as keys. Missing or blank translations display that English text. Preserve menu access keys and format placeholders such as `{0}`.
+
+```json
+{
+  "culture": "zh-Hans",
+  "displayName": "简体中文",
+  "strings": { "Save": "保存", "Close": "关闭" }
+}
+```
+
 ## Tips
 - Lots of elements have a context menu. Just right-click it and see what you can do there.
 - The node window can be controlled with the keyboard too. Arrow keys can select other keys, combined with the shift key the nodes get selected. The menu key opens the context menu which itself can be controlled with the keyboard.

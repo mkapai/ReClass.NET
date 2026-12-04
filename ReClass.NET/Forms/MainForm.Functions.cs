@@ -52,7 +52,7 @@ namespace ReClassNET.Forms
 			var info = Program.CoreFunctions.EnumerateProcesses().FirstOrDefault(p => string.Equals(p.Name, processName, StringComparison.OrdinalIgnoreCase));
 			if (info == null)
 			{
-				Program.Logger.Log(LogLevel.Error, $"Process '{processName}' could not be found.");
+				Program.Logger.Log(LogLevel.Error, UiText.Format("Process '{0}' could not be found.", processName));
 
 				Program.Settings.LastProcess = string.Empty;
 			}
@@ -125,7 +125,7 @@ namespace ReClassNET.Forms
 		/// <param name="callback">The function to call afterwards.</param>
 		private async void AskAddOrInsertBytes(string title, Action<int> callback)
 		{
-			var input = await Dialogs.Prompt(this, title + " (bytes)", "8");
+			var input = await Dialogs.Prompt(this, UiText.Format("{0} (bytes)", UiText.Get(title)), "8");
 			if (input == null) return;
 			if (int.TryParse(input, out var bytes) && bytes > 0) callback(bytes);
 		}
@@ -222,7 +222,7 @@ namespace ReClassNET.Forms
 					import = new ReClassFile(project);
 					break;
 				default:
-					Program.Logger.Log(LogLevel.Error, $"The file '{path}' has an unknown type.");
+					Program.Logger.Log(LogLevel.Error, UiText.Format("The file '{0}' has an unknown type.", path));
 					return;
 			}
 			import.Load(path, Program.Logger);
@@ -243,7 +243,7 @@ namespace ReClassNET.Forms
 			var progress = new Progress<Tuple<Module, IReadOnlyList<Module>>>(
 				report =>
 				{
-					status.Text = $"[{++index}/{report.Item2.Count}] Loading symbols for module: {report.Item1.Name}";
+					status[!Avalonia.Controls.TextBlock.TextProperty] = UiText.Bind("[{0}/{1}] Loading symbols for module: {2}", ++index, report.Item2.Count, report.Item1.Name);
 				}
 			);
 
@@ -523,7 +523,7 @@ namespace ReClassNET.Forms
 		{
 			if (ClassUtil.IsCyclicIfClassIsAccessibleFromParent(parent, node, CurrentProject.Classes))
 			{
-				Program.Logger.Log(LogLevel.Error, "Invalid operation because this would create a class cycle.");
+				Program.Logger.Log(LogLevel.Error, UiText.Get("Invalid operation because this would create a class cycle."));
 
 				return false;
 			}

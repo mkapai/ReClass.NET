@@ -8,6 +8,8 @@ namespace ReClassNET
 	{
 		// Application Settings
 
+		public string InterfaceLanguage { get; set; } = string.Empty;
+
 		public string LastProcess { get; set; } = string.Empty;
 
 		public bool StayOnTop { get; set; } = false;

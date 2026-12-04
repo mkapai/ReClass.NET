@@ -12,8 +12,8 @@ public class ProjectView : TreeView
     protected override Type StyleKeyOverride => typeof(TreeView);
 
     public event Action<ClassNode> ClassSelected;
-    private readonly TreeViewItem classes = new() { Header = "Classes", IsExpanded = true };
-    private readonly TreeViewItem enums = new() { Header = "Enumerations", IsExpanded = true };
+    private readonly TreeViewItem classes = new() { [!TreeViewItem.HeaderProperty] = UiText.Bind("Classes"), IsExpanded = true };
+    private readonly TreeViewItem enums = new() { [!TreeViewItem.HeaderProperty] = UiText.Bind("Enumerations"), IsExpanded = true };
     public ProjectView()
     {
         Items.Add(classes);

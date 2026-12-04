@@ -13,7 +13,7 @@ public sealed class CodeForm : Window
 {
     public CodeForm(ICodeGenerator generator, IReadOnlyList<ClassNode> classes, IReadOnlyList<EnumDescription> enums, ILogger logger)
     {
-        Title = $"{generator.Language} code";
+        this[!TitleProperty] = UiText.Bind("{0} code", generator.Language);
         Icon = Dialogs.AppIcon;
         Width = 820; Height = 640;
         Content = new TextEditor { SyntaxHighlighting = HighlightingManager.Instance.GetDefinition(generator.Language == Language.Cpp ? "C++" : "C#"), ShowLineNumbers = true,

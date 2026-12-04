@@ -112,7 +112,7 @@ namespace ReClassNET.DataExchange.Scanner
 				case "Array of byte":
 					return ScanValueType.ArrayOfBytes;
 				default:
-					logger?.Log(LogLevel.Warning, $"Unknown value type: {value}");
+					logger?.Log(LogLevel.Warning, UiText.Format("Unknown value type: {0}", value));
 
 					return ScanValueType.Integer;
 			}

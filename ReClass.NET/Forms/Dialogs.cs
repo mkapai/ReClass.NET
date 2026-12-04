@@ -15,7 +15,7 @@ internal static class Dialogs
 {
     internal static Window Window(string title, double width, double height, Control content) => new()
     {
-        Title = title, Width = width, Height = height, Content = content,
+        [!Avalonia.Controls.Window.TitleProperty] = UiText.Bind(title), Width = width, Height = height, Content = content,
         WindowStartupLocation = WindowStartupLocation.CenterOwner,
         Icon = AppIcon, Topmost = Program.Settings?.StayOnTop == true
     };
@@ -27,9 +27,12 @@ internal static class Dialogs
     });
     internal static WindowIcon AppIcon => icon.Value;
 
+    internal static readonly Avalonia.Controls.Templates.FuncDataTemplate<Enum> EnumTemplate = new((value, _) =>
+        value == null ? null : new TextBlock { [!TextBlock.TextProperty] = UiText.Bind(value.ToString()) });
+
     internal static Button Button(string title, Action clicked)
     {
-        var button = new Button { Content = title };
+        var button = new Button { [!ContentControl.ContentProperty] = UiText.Bind(title) };
         button.Click += (_, _) => clicked();
         return button;
     }
@@ -61,7 +64,7 @@ internal static class Dialogs
     internal static Task<bool> Confirm(Window owner, string message)
     {
         var window = Window("Confirmation", 460, 150, null);
-        window.Content = Panel(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+        window.Content = Panel(new TextBlock { [!TextBlock.TextProperty] = UiText.Bind(message), TextWrapping = TextWrapping.Wrap },
             bottom: Row(Button("Yes", () => window.Close(true)), Button("No", () => window.Close(false))));
         return window.ShowDialog<bool>(owner);
     }
@@ -80,8 +83,8 @@ internal static class Dialogs
     internal static async Task<T> Choose<T>(Window owner, string title, IEnumerable<T> items, Func<T,string> label) where T : class
     {
         var all = items.ToList();
-        var filter = new TextBox { Watermark = "Filter" };
-        var list = new ListBox { ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<T>((v, _) => new TextBlock { Text = label(v) }) };
+        var filter = new TextBox { [!TextBox.WatermarkProperty] = UiText.Bind("Filter") };
+        var list = new ListBox { ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<T>((v, _) => new TextBlock { Text = v == null ? null : label(v) }) };
         var window = Window(title, 560, 420, null);
         void Update() => list.ItemsSource = all.Where(v => label(v).Contains(filter.Text ?? "", StringComparison.OrdinalIgnoreCase)).ToList();
         void Accept() { if (list.SelectedItem is T item) window.Close(item); }
@@ -98,7 +101,7 @@ internal static class Dialogs
     {
         var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = title, FileTypeFilter = new[] { new FilePickerFileType(title) { Patterns = patterns } }
+            Title = UiText.Get(title), FileTypeFilter = new[] { new FilePickerFileType(UiText.Get(title)) { Patterns = patterns } }
         });
         return files.FirstOrDefault()?.TryGetLocalPath();
     }
@@ -107,8 +110,8 @@ internal static class Dialogs
     {
         var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = title, DefaultExtension = extension.TrimStart('.'),
-            FileTypeChoices = new[] { new FilePickerFileType(title) { Patterns = new[] { "*" + extension } } }
+            Title = UiText.Get(title), DefaultExtension = extension.TrimStart('.'),
+            FileTypeChoices = new[] { new FilePickerFileType(UiText.Get(title)) { Patterns = new[] { "*" + extension } } }
         });
         return file?.TryGetLocalPath();
     }

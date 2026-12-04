@@ -10,7 +10,7 @@ public sealed class EnumListForm : Window
 {
     public EnumListForm(ReClassNetProject project)
     {
-        Title = "Enumerations"; Width = 540; Height = 410; Icon = Dialogs.AppIcon;
+        this[!Window.TitleProperty] = UiText.Bind("Enumerations"); Width = 540; Height = 410; Icon = Dialogs.AppIcon;
         var list = new ListBox { ItemTemplate = new FuncDataTemplate<EnumDescription>((e,_) => new TextBlock { Text = e.Name }) };
         void Refresh() => list.ItemsSource = project.Enums.ToList();
         async void Edit(bool create)

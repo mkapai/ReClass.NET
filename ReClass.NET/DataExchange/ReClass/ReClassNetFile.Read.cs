@@ -38,19 +38,19 @@ namespace ReClassNET.DataExchange.ReClass
 			var document = XDocument.Load(entryStream);
 			if (document.Root?.Element(XmlClassesElement) == null)
 			{
-				throw new FormatException("The data has not the correct format.");
+				throw new FormatException(UiText.Get("The data has not the correct format."));
 			}
 
 			uint.TryParse(document.Root.Attribute(XmlVersionAttribute)?.Value, out var fileVersion);
 			if ((fileVersion & FileVersionCriticalMask) > (FileVersion & FileVersionCriticalMask))
 			{
-				throw new FormatException($"The file version is unsupported. A newer {Constants.ApplicationName} version is required to read it.");
+				throw new FormatException(UiText.Format("The file version is unsupported. A newer {0} version is required to read it.", Constants.ApplicationName));
 			}
 
 			var platform = document.Root.Attribute(XmlPlatformAttribute)?.Value;
 			if (platform != Constants.Platform)
 			{
-				logger.Log(LogLevel.Warning, $"The platform of the file ({platform}) doesn't match the program platform ({Constants.Platform}).");
+				logger.Log(LogLevel.Warning, UiText.Format("The platform of the file ({0}) doesn't match the program platform ({1}).", platform, Constants.Platform));
 			}
 
 			var customDataElement = document.Root.Element(XmlCustomDataElement);
@@ -146,7 +146,7 @@ namespace ReClassNET.DataExchange.ReClass
 
 				if (!buildInStringToTypeMap.TryGetValue(element.Attribute(XmlTypeAttribute)?.Value ?? string.Empty, out var nodeType))
 				{
-					logger.Log(LogLevel.Error, $"Skipping node with unknown type: {element.Attribute(XmlTypeAttribute)?.Value}");
+					logger.Log(LogLevel.Error, UiText.Format("Skipping node with unknown type: {0}", element.Attribute(XmlTypeAttribute)?.Value));
 					logger.Log(LogLevel.Warning, element.ToString());
 
 					return null;
@@ -158,7 +158,7 @@ namespace ReClassNET.DataExchange.ReClass
 			var node = CreateNode();
 			if (node == null)
 			{
-				logger.Log(LogLevel.Error, "Could not create node.");
+				logger.Log(LogLevel.Error, UiText.Get("Could not create node."));
 
 				return null;
 			}
@@ -176,7 +176,7 @@ namespace ReClassNET.DataExchange.ReClass
 					var reference = ParseUuid(element.Attribute(XmlReferenceAttribute)?.Value);
 					if (!project.ContainsClass(reference))
 					{
-						logger.Log(LogLevel.Error, $"Skipping node with unknown reference: {reference}");
+						logger.Log(LogLevel.Error, UiText.Format("Skipping node with unknown reference: {0}", reference));
 						logger.Log(LogLevel.Warning, element.ToString());
 
 						return null;
@@ -228,7 +228,7 @@ namespace ReClassNET.DataExchange.ReClass
 							&& innerNode is ClassNode classNode
 							&& ClassUtil.IsCyclicIfClassIsAccessibleFromParent(node.GetParentClass(), classNode, project.Classes))
 						{
-							logger.Log(LogLevel.Error, $"Skipping node with cyclic class reference: {node.GetParentClass().Name}->{rootWrapperNode.Name}");
+							logger.Log(LogLevel.Error, UiText.Format("Skipping node with cyclic class reference: {0}->{1}", node.GetParentClass().Name, rootWrapperNode.Name));
 
 							return null;
 						}
@@ -237,7 +237,7 @@ namespace ReClassNET.DataExchange.ReClass
 					}
 					else
 					{
-						logger.Log(LogLevel.Error, $"The node {innerNode} is not a valid child for {node}.");
+						logger.Log(LogLevel.Error, UiText.Format("The node {0} is not a valid child for {1}.", innerNode, node));
 					}
 				}
 			}

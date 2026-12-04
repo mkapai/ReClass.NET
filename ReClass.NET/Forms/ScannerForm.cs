@@ -22,10 +22,10 @@ public partial class ScannerForm : Window
     private Scanner scanner;
     private CancellationTokenSource cancel;
     private readonly MemoryRecordList results = new(), addresses = new();
-    private readonly ComboBox type = new() { ItemsSource = Enum.GetValues<ScanValueType>(), SelectedItem = ScanValueType.Integer };
-    private readonly ComboBox compare = new(), round = new() { ItemsSource = Enum.GetValues<ScanRoundMode>(), SelectedItem = ScanRoundMode.Normal };
+    private readonly ComboBox type = new() { ItemTemplate = Dialogs.EnumTemplate, ItemsSource = Enum.GetValues<ScanValueType>(), SelectedItem = ScanValueType.Integer };
+    private readonly ComboBox compare = new() { ItemTemplate = Dialogs.EnumTemplate }, round = new() { ItemTemplate = Dialogs.EnumTemplate, ItemsSource = Enum.GetValues<ScanRoundMode>(), SelectedItem = ScanRoundMode.Normal };
     private readonly ComboBox encodingBox = new() { ItemsSource = new[] { Encoding.UTF8,Encoding.Unicode,Encoding.UTF32 },SelectedItem = Encoding.UTF8 };
-    private readonly CheckBox caseSensitive = new() { Content="Case sensitive" }, hex = new() { Content="Hex" };
+    private readonly CheckBox caseSensitive = new() { [!ContentControl.ContentProperty] = UiText.Bind("Case sensitive") }, hex = new() { [!ContentControl.ContentProperty] = UiText.Bind("Hex") };
     private readonly TextBox first = new() { Text="0", Width=130 }, second = new() { Text="0",Width=130 };
     private readonly TextBlock summary = new(); private readonly ProgressBar progress = new() { Maximum=100, Height=6 };
     private readonly ScanSettings options = ScanSettings.Default;
@@ -34,7 +34,7 @@ public partial class ScannerForm : Window
 
     public ScannerForm(RemoteProcess process)
     {
-        this.process = process; Title="Memory scanner"; Width=1040; Height=720; Icon=Dialogs.AppIcon;
+        this.process = process; this[!Window.TitleProperty] = UiText.Bind("Memory scanner"); Width=1040; Height=720; Icon=Dialogs.AppIcon;
         var timer = new DispatcherTimer { Interval=TimeSpan.FromSeconds(1) };
         timer.Tick += (_,_) => { if (process.IsValid && cancel == null) { results.RefreshValues(process); addresses.RefreshValues(process); } };
         Opened += (_,_) => timer.Start();
@@ -51,7 +51,7 @@ public partial class ScannerForm : Window
             { if (cancel == null && scanner?.CanUndoLastScan == true) { scanner.UndoLastScan(); ShowScannerResults(scanner); } }),
             Dialogs.Button("Cancel",() => cancel?.Cancel()),Dialogs.Button("Input correlator…",() => new InputCorrelatorForm(this,process).Show(this)),summary));
         filters.Children.Add(progress);
-        var tabs = new TabControl { Items = { new TabItem { Header="Results",Content=results },new TabItem { Header="Address list",Content=addresses } } };
+        var tabs = new TabControl { Items = { new TabItem { [!TabItem.HeaderProperty] = UiText.Bind("Results"),Content=results },new TabItem { [!TabItem.HeaderProperty] = UiText.Bind("Address list"),Content=addresses } } };
         results.DoubleTapped += (_,_) => AddSelected();
         foreach (var list in new[] { results,addresses })
         {
@@ -119,7 +119,7 @@ public partial class ScannerForm : Window
     }
     public void ShowScannerResults(Scanner source)
     {
-        summary.Text=$"Found {source.TotalResultCount:N0}";
+        summary[!TextBlock.TextProperty] = UiText.Bind("Found {0:N0}", source.TotalResultCount);
         results.SetRecords(source.GetResults().Take(10000).OrderBy(r => r.Address).Select(r => new MemoryRecord(r)));
         results.RefreshValues(process);
     }
@@ -138,7 +138,7 @@ public partial class ScannerForm : Window
             }
             else if (p.PropertyType == typeof(SettingState))
             {
-                var combo = new ComboBox { ItemsSource=Enum.GetValues<SettingState>(),SelectedItem=p.GetValue(options) };
+                var combo = new ComboBox { ItemTemplate=Dialogs.EnumTemplate, ItemsSource=Enum.GetValues<SettingState>(),SelectedItem=p.GetValue(options) };
                 combo.SelectionChanged += (_,_) => p.SetValue(options,combo.SelectedItem); input=combo;
             }
             else
@@ -150,7 +150,7 @@ public partial class ScannerForm : Window
                     if (p.PropertyType == typeof(int) && int.TryParse(text.Text,out var i) && i > 0) p.SetValue(options,i);
                 }; input=text;
             }
-            fields.Children.Add(Dialogs.Row(new TextBlock { Text=p.Name,Width=180 },input));
+            fields.Children.Add(Dialogs.Row(new TextBlock { [!TextBlock.TextProperty] = UiText.Bind(p.Name),Width=180 },input));
         }
         await Dialogs.Window("Scan settings",490,520,new ScrollViewer { Content=fields }).ShowDialog(this);
     }

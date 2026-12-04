@@ -111,7 +111,7 @@ namespace ReClassNET.DataExchange.Scanner
 				case "9":
 					return ScanValueType.String;
 				default:
-					logger?.Log(LogLevel.Warning, $"Unknown value type: {value}");
+					logger?.Log(LogLevel.Warning, UiText.Format("Unknown value type: {0}", value));
 
 					return ScanValueType.Integer;
 			}

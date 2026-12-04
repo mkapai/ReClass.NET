@@ -130,7 +130,7 @@ namespace ReClassNET.DataExchange.ReClass
 
 				if (nodeType == null)
 				{
-					logger.Log(LogLevel.Error, $"Skipping node with unknown type: {element.Attribute("Type")?.Value}");
+					logger.Log(LogLevel.Error, UiText.Format("Skipping node with unknown type: {0}", element.Attribute("Type")?.Value));
 					logger.Log(LogLevel.Warning, element.ToString());
 
 					continue;
@@ -139,7 +139,7 @@ namespace ReClassNET.DataExchange.ReClass
 				var node = BaseNode.CreateInstanceFromType(nodeType, false);
 				if (node == null)
 				{
-					logger.Log(LogLevel.Error, $"Could not create node of type: {nodeType}");
+					logger.Log(LogLevel.Error, UiText.Format("Could not create node of type: {0}", nodeType));
 
 					continue;
 				}
@@ -153,7 +153,7 @@ namespace ReClassNET.DataExchange.ReClass
 					var pointToClassId = element.Attribute("PointToClass")?.Value;
 					if (pointToClassId == null || !classes.ContainsKey(pointToClassId))
 					{
-						logger.Log(LogLevel.Error, $"Skipping node with unknown reference: {pointToClassId}");
+						logger.Log(LogLevel.Error, UiText.Format("Skipping node with unknown reference: {0}", pointToClassId));
 						logger.Log(LogLevel.Warning, element.ToString());
 
 						continue;
@@ -162,7 +162,7 @@ namespace ReClassNET.DataExchange.ReClass
 					var innerClassNode = classes[pointToClassId];
 					if (wrapperNode.ShouldPerformCycleCheckForInnerNode() && !ClassUtil.IsCyclicIfClassIsAccessibleFromParent(parent, innerClassNode, project.Classes))
 					{
-						logger.Log(LogLevel.Error, $"Skipping node with cycle reference: {parent.Name}->{node.Name}");
+						logger.Log(LogLevel.Error, UiText.Format("Skipping node with cycle reference: {0}->{1}", parent.Name, node.Name));
 
 						continue;
 					}

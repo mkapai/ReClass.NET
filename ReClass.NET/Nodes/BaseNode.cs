@@ -314,7 +314,9 @@ namespace ReClassNET.Nodes
 			Contract.Requires(context.Font != null);
 			Contract.Requires(text != null);
 
-			var width = Math.Max(text.Length, hitId != HotSpot.NoneId ? 1 : 0) * context.Font.Width;
+			var formatted = System.Text.Ascii.IsValid(text) ? null : GraphicsExtensions.FormatText(text, context.Font.Font, color);
+			var width = formatted == null ? Math.Max(text.Length, hitId != HotSpot.NoneId ? 1 : 0) * context.Font.Width
+				: (int)Math.Ceiling(formatted.WidthIncludingTrailingWhitespace);
 
 			if (y >= -context.Font.Height && y + context.Font.Height <= context.ClientArea.Bottom + context.Font.Height)
 			{
@@ -324,7 +326,7 @@ namespace ReClassNET.Nodes
 					AddHotSpot(context, rect, text, hitId, HotSpotType.Edit);
 				}
 
-				context.Graphics.DrawStringEx(text, context.Font.Font, color, x, y);
+				context.Graphics.DrawText(formatted ?? GraphicsExtensions.FormatText(text, context.Font.Font, color), new Avalonia.Point(x, y));
 			}
 
 			return x + width;

@@ -32,6 +32,7 @@ namespace ReClassNET.Util
 				var general = root?.Element(XmlGeneralElement);
 				if (general != null)
 				{
+					XElementSerializer.TryRead(general, nameof(settings.InterfaceLanguage), e => settings.InterfaceLanguage = XElementSerializer.ToString(e));
 					XElementSerializer.TryRead(general, nameof(settings.LastProcess), e => settings.LastProcess = XElementSerializer.ToString(e));
 					XElementSerializer.TryRead(general, nameof(settings.StayOnTop), e => settings.StayOnTop = XElementSerializer.ToBool(e));
 					XElementSerializer.TryRead(general, nameof(settings.RunAsAdmin), e => settings.RunAsAdmin = XElementSerializer.ToBool(e));
@@ -104,6 +105,7 @@ namespace ReClassNET.Util
 					XmlRootElement,
 					new XElement(
 						XmlGeneralElement,
+						XElementSerializer.ToXml(nameof(settings.InterfaceLanguage), settings.InterfaceLanguage),
 						XElementSerializer.ToXml(nameof(settings.LastProcess), settings.LastProcess),
 						XElementSerializer.ToXml(nameof(settings.StayOnTop), settings.StayOnTop),
 						XElementSerializer.ToXml(nameof(settings.RunAsAdmin), settings.RunAsAdmin),

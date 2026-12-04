@@ -30,7 +30,7 @@ public partial class MainForm : Window
     private readonly ProjectView projectView = new();
     private readonly MemoryViewControl memoryViewControl = new();
     private readonly TextBlock status = new();
-    private readonly TextBlock processLabel = new() { Text = "No process selected" };
+    private readonly TextBlock processLabel = new() { [!TextBlock.TextProperty] = UiText.Bind("No process selected") };
     private readonly PluginManager pluginManager;
     private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private Task updateProcessInformationsTask, loadSymbolsTask;
@@ -133,18 +133,19 @@ public partial class MainForm : Window
     private void OnProcessChange(RemoteProcess process)
     {
         Title = WindowTitle() + (process.UnderlayingProcess == null ? "" : " – " + process.UnderlayingProcess.Name);
-        processLabel.Text = process.UnderlayingProcess is { } info ? $"{info.Name} ({info.Id})" : "No process selected";
+        if (process.UnderlayingProcess is { } info) processLabel.Text = $"{info.Name} ({info.Id})";
+        else processLabel[!TextBlock.TextProperty] = UiText.Bind("No process selected");
     }
 
     internal static MenuItem Item(string label, Action action)
     {
-        var item = new MenuItem { Header = label };
+        var item = new MenuItem { [!MenuItem.HeaderProperty] = UiText.Bind(label) };
         item.Click += (_, _) => { try { action(); } catch (Exception ex) { Program.Logger.Log(ex); } };
         return item;
     }
 
     internal static MenuItem Group(string label, params MenuItem[] items) {
-        var group = new MenuItem { Header = label };
+        var group = new MenuItem { [!MenuItem.HeaderProperty] = UiText.Bind(label) };
         foreach (var item in items) group.Items.Add(item);
         return group;
     }
@@ -189,9 +190,9 @@ public partial class MainForm : Window
             Item("About", () => Dialogs.Window("About ReClass.NET",420,160,new TextBlock { Margin=new Thickness(18),Text=Constants.ApplicationName + " " + Constants.ApplicationVersion + Environment.NewLine + Constants.HomepageUrl }).ShowDialog(this))));
         void Tool(string label, Avalonia.Media.IImage image, Action action)
         {
-            var button = Dialogs.Button(label,action);
-            button.Content = new Image { Source = image, Width=16,Height=16 };
-            button.Padding = new Thickness(4); ToolTip.SetTip(button,label);
+            var button = new Button { Content = new Image { Source = image, Width=16,Height=16 } };
+            button.Click += (_, _) => action();
+            button.Padding = new Thickness(4); button[!ToolTip.TipProperty] = UiText.Bind(label);
             toolbar.Children.Add(button);
         }
         Tool("Attach to process",Properties.Resources.B16x16_Magnifier,async () => { try { await BrowseProcess(); } catch (Exception ex) { Program.Logger.Log(ex); } });
@@ -248,7 +249,7 @@ public partial class MainForm : Window
         }
         else if (spot.Type == HotSpotType.ChangeWrappedType && spot.Node is BaseWrapperNode wrapper)
         {
-            if (await Dialogs.Choose(this,"Select node type",NodeTypesBuilder.Types,t => t.Name) is { } t)
+            if (await Dialogs.Choose(this,"Select node type",NodeTypesBuilder.Types,t => UiText.Get(t.Name)) is { } t)
             {
                 var inner = BaseNode.CreateInstanceFromType(t);
                 if (wrapper.CanChangeInnerNodeTo(inner)) wrapper.ChangeInnerNode(inner);
@@ -256,7 +257,7 @@ public partial class MainForm : Window
         }
         else if (spot.Node is FunctionNode function)
         {
-            var none=new ClassNode(false) { Name="(None)" };
+            var none=new ClassNode(false) { Name=UiText.Get("(None)") };
             if (await Dialogs.Choose(this,"Select class",currentProject.Classes.Prepend(none),c => c.Name) is { } chosen)
                 function.BelongsToClass=chosen==none ? null : chosen;
         }

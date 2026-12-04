@@ -237,7 +237,7 @@ namespace ReClassNET.MemoryScanner
 			// Check if we are not at the end of the stream
 			if (sr.Peek() != -1)
 			{
-				throw new ArgumentException($"'{value}' is not a valid byte pattern.");
+				throw new ArgumentException(UiText.Format("'{0}' is not a valid byte pattern.", value));
 			}
 
 			return pattern;

@@ -15,7 +15,7 @@ public sealed class GuiLogger : BaseLogger
         if (level < Level) return;
         Dispatcher.UIThread.Post(() =>
         {
-            entries.Items.Add($"{DateTime.Now:T}  {level}  {text}");
+            entries.Items.Add($"{DateTime.Now:T}  {UiText.Get(level.ToString())}  {text}");
             ShowForm();
         });
     };

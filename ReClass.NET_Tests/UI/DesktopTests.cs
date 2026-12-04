@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
@@ -27,6 +29,53 @@ public sealed class DesktopTestApplication : Application
 
 public class DesktopTests
 {
+    [AvaloniaFact]
+    public void LanguagePacksReloadOpenWindowsAndFallBackToEnglishPerEntry()
+    {
+        var settings = new Settings { InterfaceLanguage = "en" };
+        var window = new SettingsForm(settings, new CppTypeMapping());
+        var project = new ProjectView();
+        var otherWindow = new Window { Content = project };
+        var directory = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "Languages"));
+        var path = Path.Combine(directory.FullName, $"ui-test-{Guid.NewGuid():N}.json");
+        window.Show();
+        otherWindow.Show();
+        try
+        {
+            var reload = window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Reload language packs"));
+            var selector = window.GetVisualDescendants().OfType<ComboBox>().First(c => c.SelectedItem is ComboBoxItem);
+            void Reload() => reload.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            void Select(string culture) => selector.SelectedItem = selector.Items.Cast<ComboBoxItem>().Single(i => Equals(i.Tag, culture));
+            var classes = (TreeViewItem)project.Items[0];
+            var enums = (TreeViewItem)project.Items[1];
+            Reload();
+            Select("zh-Hans");
+            Assert.Equal("zh-Hans", settings.InterfaceLanguage);
+            Assert.Equal("设置", window.Title);
+            Assert.Equal("类", classes.Header);
+            Assert.Equal("枚举", enums.Header);
+
+            File.WriteAllText(path, """{"culture":"zh-Hans","displayName":"测试包","strings":{"Classes":"自定义类","Settings":" "}}""");
+            Reload();
+            Assert.Equal("自定义类", classes.Header);
+            Assert.Equal("Enumerations", enums.Header);
+            Assert.Equal("Settings", window.Title);
+            File.WriteAllText(path, """{"culture":"fr","displayName":"Français","strings":{"Classes":"Classes du projet"}}""");
+            Reload();
+            Select("fr");
+            Assert.Equal("Classes du projet", classes.Header);
+            Assert.Equal("Enumerations", enums.Header);
+            Select("en");
+            Assert.Equal("Classes", classes.Header);
+        }
+        finally
+        {
+            File.Delete(path);
+            otherWindow.Close();
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public void NodeIconsAreAvailableAsAvaloniaImages()
     {

@@ -14,6 +14,7 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
     <Compile Remove="AddressParser/AstBuilder.cs;AddressParser/Operations.cs;Nodes/FunctionNode.Tokenizer.cs;Nodes/ClassInstanceArrayNode.cs" />
     <AvaloniaResource Include="Resources/Images/*.png;Resources/Icon/*.ico" />
+    <EmbeddedResource Include="Languages/zh-Hans.json" LogicalName="ReClassNET.Languages.zh-Hans.json" />
     <Reference Include="Dia2Lib" HintPath="../Dependencies/Dia2Lib.dll" EmbedInteropTypes="true" />
   </ItemGroup>
   <Import Project="../NativeCore/NativeCore.targets" />

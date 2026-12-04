@@ -38,6 +38,7 @@ public static class Program
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
         CommandLineArgs = new CommandLineArgs(args);
         Settings = SettingsSerializer.Load();
+        UiText.Instance.Reload(Settings.InterfaceLanguage);
         if (OperatingSystem.IsWindows() && Settings.RunAsAdmin && !WinUtil.IsAdministrator)
         {
             var start = new ProcessStartInfo(Environment.ProcessPath) { UseShellExecute = true, Verb = "runas" };

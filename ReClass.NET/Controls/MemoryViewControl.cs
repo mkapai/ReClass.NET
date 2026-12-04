@@ -147,7 +147,7 @@ public class MemoryViewControl : Control
         {
             previewAddress = null;
             preview = null;
-            ToolTip.SetTip(this, selected.Count > 1 ? $"{selected.Count} nodes, {selected.Sum(n => n.Node.MemorySize)} bytes" : hit?.Node.GetToolTipText(hit));
+            ToolTip.SetTip(this, selected.Count > 1 ? UiText.Format("{0} nodes, {1} bytes", selected.Count, selected.Sum(n => n.Node.MemorySize)) : hit?.Node.GetToolTipText(hit));
         }
     }
 
@@ -169,7 +169,7 @@ public class MemoryViewControl : Control
 
     private async Task Edit(HotSpot hit)
     {
-        var value = await Dialogs.Prompt((Window)TopLevel.GetTopLevel(this), "Edit " + hit.Node.Name, hit.Text);
+        var value = await Dialogs.Prompt((Window)TopLevel.GetTopLevel(this), UiText.Format("Edit {0}", hit.Node.Name), hit.Text);
         if (value == null) return;
         hit.Text = value;
         try { hit.Node.Update(hit); }

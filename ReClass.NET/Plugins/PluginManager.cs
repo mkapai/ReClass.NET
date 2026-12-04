@@ -152,7 +152,7 @@ namespace ReClassNET.Plugins
 			var handle = NativeMethods.LoadLibrary(filePath);
 			if (handle.IsNull())
 			{
-				throw new FileLoadException($"Failed to load native plugin: {Path.GetFileName(filePath)}");
+				throw new FileLoadException(UiText.Format("Failed to load native plugin: {0}", Path.GetFileName(filePath)));
 			}
 			return handle;
 		}

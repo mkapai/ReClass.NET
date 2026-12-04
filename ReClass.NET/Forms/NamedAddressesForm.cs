@@ -11,10 +11,10 @@ public sealed class NamedAddressesForm : Window
 {
     public NamedAddressesForm(RemoteProcess process)
     {
-        Title = "Named addresses"; Width = 590; Height = 440; Icon = Dialogs.AppIcon;
+        this[!Window.TitleProperty] = UiText.Bind("Named addresses"); Width = 590; Height = 440; Icon = Dialogs.AppIcon;
         var list = new ListBox { ItemTemplate = new FuncDataTemplate<KeyValuePair<IntPtr,string>>((p,_) => new TextBlock { Text = $"{p.Key:X}    {p.Value}" }) };
-        var address = new TextBox { Watermark = "Address", Width = 145 };
-        var name = new TextBox { Watermark = "Name", Width = 150 };
+        var address = new TextBox { [!TextBox.WatermarkProperty] = UiText.Bind("Address"), Width = 145 };
+        var name = new TextBox { [!TextBox.WatermarkProperty] = UiText.Bind("Name"), Width = 150 };
         void Refresh() => list.ItemsSource = process.NamedAddresses.OrderBy(p => p.Key).ToList();
         Content = Dialogs.Panel(list,bottom: Dialogs.Row(address,name,Dialogs.Button("Add",() =>
         {

@@ -12,12 +12,12 @@ public sealed class ProcessInfoForm : Window
 {
     public ProcessInfoForm(RemoteProcess process)
     {
-        Title = "Modules and sections"; Width = 920; Height = 580; Icon = Dialogs.AppIcon;
+        this[!Window.TitleProperty] = UiText.Bind("Modules and sections"); Width = 920; Height = 580; Icon = Dialogs.AppIcon;
         var modules = new ListBox { ItemTemplate = new FuncDataTemplate<Module>((m,_) => new TextBlock
             { Text = $"{m.Start:X} – {m.End:X}    {m.Name}    {m.Path}" }) };
         var sections = new ListBox { ItemTemplate = new FuncDataTemplate<Section>((s,_) => new TextBlock
             { Text = $"{s.Start:X} – {s.End:X}    {s.Name}    {s.Protection}    {s.Category}    {s.ModuleName}" }) };
-        var tabs = new TabControl { Items = { new TabItem { Header = "Modules", Content = modules }, new TabItem { Header = "Sections", Content = sections } } };
+        var tabs = new TabControl { Items = { new TabItem { [!TabItem.HeaderProperty] = UiText.Bind("Modules"), Content = modules }, new TabItem { [!TabItem.HeaderProperty] = UiText.Bind("Sections"), Content = sections } } };
         IntPtr? Address() => tabs.SelectedIndex == 0 ? (modules.SelectedItem as Module)?.Start : (sections.SelectedItem as Section)?.Start;
         void NewClass() { if (Address() is { } a) LinkedWindowFeatures.CreateClassAtAddress(a,true); }
         void Refresh() { process.UpdateProcessInformations(); modules.ItemsSource = process.Modules.ToList(); sections.ItemsSource = process.Sections.ToList(); }

@@ -91,7 +91,7 @@ namespace ReClassNET.DataExchange.ReClass
 
 				if (!buildInTypeToStringMap.TryGetValue(node.GetType(), out var typeString))
 				{
-					logger.Log(LogLevel.Error, $"Skipping node with unknown type: {node.Name}");
+					logger.Log(LogLevel.Error, UiText.Format("Skipping node with unknown type: {0}", node.Name));
 					logger.Log(LogLevel.Warning, node.GetType().ToString());
 
 					return null;
@@ -106,7 +106,7 @@ namespace ReClassNET.DataExchange.ReClass
 			var element = CreateElement();
 			if (element == null)
 			{
-				logger.Log(LogLevel.Error, "Could not create element.");
+				logger.Log(LogLevel.Error, UiText.Get("Could not create element."));
 
 				return null;
 			}

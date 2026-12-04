@@ -217,7 +217,7 @@ namespace ReClassNET.CodeGenerator
 				}
 				else
 				{
-					logger.Log(LogLevel.Warning, $"Skipping node with unhandled type: {node.GetType()}");
+					logger.Log(LogLevel.Warning, UiText.Format("Skipping node with unhandled type: {0}", node.GetType()));
 				}
 			}
 

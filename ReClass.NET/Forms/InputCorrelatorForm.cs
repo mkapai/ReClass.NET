@@ -15,10 +15,10 @@ public sealed class InputCorrelatorForm : Window
     private readonly KeyboardInput input = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(40) };
     private readonly ListBox hotkeys = new();
-    private readonly TextBox capture = new() { IsReadOnly=true,Watermark="Focus here and press a key combination",Width=320 };
+    private readonly TextBox capture = new() { IsReadOnly=true,[!TextBox.WatermarkProperty] = UiText.Bind("Focus here and press a key combination"),Width=320 };
     private KeyboardHotkey captured = new();
     private readonly TextBlock info = new();
-    private readonly ComboBox type = new() { ItemsSource = new[] { ScanValueType.Byte,ScanValueType.Short,ScanValueType.Integer,ScanValueType.Long,ScanValueType.Float,ScanValueType.Double },SelectedItem=ScanValueType.Integer };
+    private readonly ComboBox type = new() { ItemTemplate = Dialogs.EnumTemplate, ItemsSource = new[] { ScanValueType.Byte,ScanValueType.Short,ScanValueType.Integer,ScanValueType.Long,ScanValueType.Float,ScanValueType.Double },SelectedItem=ScanValueType.Integer };
     private readonly CancellationTokenSource lifetime = new();
     private InputCorrelatedScanner scanner;
     private Task operation = Task.CompletedTask;
@@ -27,23 +27,23 @@ public sealed class InputCorrelatorForm : Window
 
     public InputCorrelatorForm(ScannerForm parent, RemoteProcess process)
     {
-        Title="Input correlator"; Width=660; Height=400; Icon=Dialogs.AppIcon;
-        var toggle = new Button { Content="Start scan" };
+        this[!Window.TitleProperty] = UiText.Bind("Input correlator"); Width=660; Height=400; Icon=Dialogs.AppIcon;
+        var toggle = new Button { [!ContentControl.ContentProperty] = UiText.Bind("Start scan") };
         toggle.Click += async (_,_) =>
         {
-            if (scanner == null && hotkeys.Items.Count == 0) { info.Text="Add at least one hotkey."; return; }
+            if (scanner == null && hotkeys.Items.Count == 0) { info[!TextBlock.TextProperty] = UiText.Bind("Add at least one hotkey."); return; }
             toggle.IsEnabled=false;
             try
             {
                 if (scanner == null)
                 {
                     scanner = new InputCorrelatedScanner(process,input,hotkeys.Items.Cast<KeyboardHotkey>().ToList(),(ScanValueType)type.SelectedItem);
-                    operation=scanner.Initialize(); await operation; toggle.Content="Stop scan";
+                    operation=scanner.Initialize(); await operation; toggle[!ContentControl.ContentProperty] = UiText.Bind("Stop scan");
                 }
                 else
                 {
                     stopping=true; await operation;
-                    parent.ShowScannerResults(scanner); scanner.Dispose(); scanner=null; toggle.Content="Start scan";
+                    parent.ShowScannerResults(scanner); scanner.Dispose(); scanner=null; toggle[!ContentControl.ContentProperty] = UiText.Bind("Start scan");
                 }
             }
             catch (Exception ex) { scanner?.Dispose(); scanner=null; Program.Logger.Log(ex); }
@@ -66,7 +66,7 @@ public sealed class InputCorrelatorForm : Window
                 try
                 {
                     operation=scanner.RefineResults(lifetime.Token,null); await operation;
-                    if (scanner != null) info.Text=$"Scans {scanner.ScanCount}    Possible values {scanner.TotalResultCount}";
+                    if (scanner != null) info[!TextBlock.TextProperty] = UiText.Bind("Scans {0}    Possible values {1}", scanner.ScanCount, scanner.TotalResultCount);
                 }
                 catch (OperationCanceledException) { }
                 catch (Exception ex) { Program.Logger.Log(ex); }

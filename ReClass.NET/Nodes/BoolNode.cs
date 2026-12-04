@@ -32,7 +32,7 @@ namespace ReClassNET.Nodes
 
 			x = AddAddressOffset(context, x, y);
 
-			x = AddText(context, x, y, context.Settings.TypeColor, HotSpot.NoneId, "Bool") + context.Font.Width;
+			x = AddText(context, x, y, context.Settings.TypeColor, HotSpot.NoneId, UiText.Get("Bool")) + context.Font.Width;
 			if (!IsWrapped)
 			{
 				x = AddText(context, x, y, context.Settings.NameColor, HotSpot.NameId, Name) + context.Font.Width;

@@ -10,12 +10,12 @@ public sealed class EnumEditorForm : Window
 {
     public EnumEditorForm(EnumDescription model)
     {
-        Title = "Edit enumeration"; Width = 620; Height = 460; Icon = Dialogs.AppIcon;
-        var name = new TextBox { Text = model.Name, Watermark = "Name", Width = 180 };
-        var flags = new CheckBox { Content = "Flags", IsChecked = model.UseFlagsMode };
-        var size = new ComboBox { ItemsSource = Enum.GetValues<EnumDescription.UnderlyingTypeSize>(), SelectedItem = model.Size };
+        this[!Window.TitleProperty] = UiText.Bind("Edit enumeration"); Width = 620; Height = 460; Icon = Dialogs.AppIcon;
+        var name = new TextBox { Text = model.Name, [!TextBox.WatermarkProperty] = UiText.Bind("Name"), Width = 180 };
+        var flags = new CheckBox { [!ContentControl.ContentProperty] = UiText.Bind("Flags"), IsChecked = model.UseFlagsMode };
+        var size = new ComboBox { ItemTemplate = Dialogs.EnumTemplate, ItemsSource = Enum.GetValues<EnumDescription.UnderlyingTypeSize>(), SelectedItem = model.Size };
         var entries = new TextBox { AcceptsReturn = true, Text = string.Join(Environment.NewLine,model.Values.Select(v => $"{v.Key} = {v.Value}")),
-            Watermark = "One name = value per line" };
+            [!TextBox.WatermarkProperty] = UiText.Bind("One name = value per line") };
         var error = new TextBlock();
         Content = Dialogs.Panel(entries,Dialogs.Row(name,size,flags),Dialogs.Row(Dialogs.Button("Save",() =>
         {
@@ -24,9 +24,9 @@ public sealed class EnumEditorForm : Window
             {
                 var pair = line.Split('=',2,StringSplitOptions.TrimEntries);
                 if (pair.Length != 2 || pair[0].Length == 0 || !long.TryParse(pair[1],out var value) || !data.TryAdd(pair[0],value))
-                { error.Text = "Invalid entry: " + line; return; }
+                { error[!TextBlock.TextProperty] = UiText.Bind("Invalid entry: {0}", line); return; }
             }
-            if (string.IsNullOrWhiteSpace(name.Text)) { error.Text = "Enter a name."; return; }
+            if (string.IsNullOrWhiteSpace(name.Text)) { error[!TextBlock.TextProperty] = UiText.Bind("Enter a name."); return; }
             model.Name = name.Text;
             model.SetData(flags.IsChecked == true,(EnumDescription.UnderlyingTypeSize)size.SelectedItem,data);
             Close(true);

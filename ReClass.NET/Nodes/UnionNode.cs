@@ -63,9 +63,9 @@ namespace ReClassNET.Nodes
 			var tx = x;
 			x = AddAddressOffset(context, x, y);
 
-			x = AddText(context, x, y, context.Settings.TypeColor, HotSpot.NoneId, "Union") + context.Font.Width;
+			x = AddText(context, x, y, context.Settings.TypeColor, HotSpot.NoneId, UiText.Get("Union")) + context.Font.Width;
 
-			x = AddText(context, x, y, context.Settings.ValueColor, HotSpot.NoneId, $"[Nodes: {Nodes.Count}, Size: {MemorySize}]") + context.Font.Width;
+			x = AddText(context, x, y, context.Settings.ValueColor, HotSpot.NoneId, UiText.Format("[Nodes: {0}, Size: {1}]", Nodes.Count, MemorySize)) + context.Font.Width;
 
 			x = AddComment(context, x, y);
 

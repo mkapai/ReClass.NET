@@ -53,7 +53,7 @@ namespace ReClassNET.Nodes
 
 			x = AddAddressOffset(context, x, y);
 
-			x = AddText(context, x, y, context.Settings.TypeColor, HotSpot.NoneId, "Function") + context.Font.Width;
+			x = AddText(context, x, y, context.Settings.TypeColor, HotSpot.NoneId, UiText.Get("Function")) + context.Font.Width;
 			if (!IsWrapped)
 			{
 				x = AddText(context, x, y, context.Settings.NameColor, HotSpot.NameId, Name) + context.Font.Width;
@@ -75,14 +75,14 @@ namespace ReClassNET.Nodes
 			if (LevelsOpen[context.Level])
 			{
 				y += context.Font.Height;
-				x = AddText(context, tx, y, context.Settings.TypeColor, HotSpot.NoneId, "Signature:") + context.Font.Width;
+				x = AddText(context, tx, y, context.Settings.TypeColor, HotSpot.NoneId, UiText.Get("Signature:")) + context.Font.Width;
 				x = AddText(context, x, y, context.Settings.ValueColor, 0, Signature);
 				size.Width = Math.Max(size.Width, x - origX);
 				size.Height += context.Font.Height;
 
 				y += context.Font.Height;
-				x = AddText(context, tx, y, context.Settings.TextColor, HotSpot.NoneId, "Belongs to: ");
-				x = AddText(context, x, y, context.Settings.ValueColor, HotSpot.NoneId, BelongsToClass == null ? "<None>" : $"<{BelongsToClass.Name}>") + context.Font.Width;
+				x = AddText(context, tx, y, context.Settings.TextColor, HotSpot.NoneId, UiText.Get("Belongs to: "));
+				x = AddText(context, x, y, context.Settings.ValueColor, HotSpot.NoneId, BelongsToClass == null ? UiText.Get("<None>") : $"<{BelongsToClass.Name}>") + context.Font.Width;
 				x = AddIcon(context, x, y, context.IconProvider.Change, 1, HotSpotType.ChangeClassType);
 				size.Width = Math.Max(size.Width, x - origX);
 				size.Height += context.Font.Height;

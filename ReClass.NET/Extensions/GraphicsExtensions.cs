@@ -10,9 +10,12 @@ public static class GraphicsExtensions
     public static SolidColorBrush ToBrush(this DrawingColor color) =>
         new(Color.FromArgb(color.A, color.R, color.G, color.B));
 
+    internal static FormattedText FormatText(string text, Typeface typeface, DrawingColor color) =>
+        new(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, 13, color.ToBrush());
+
     public static void DrawStringEx(this DrawingContext context, string text, Typeface typeface, DrawingColor color, int x, int y)
     {
-        var run = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 13, color.ToBrush());
+        var run = FormatText(text, typeface, color);
         context.DrawText(run, new Point(x, y));
     }
 

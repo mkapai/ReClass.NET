@@ -21,8 +21,8 @@ namespace ReClassNET.Forms
 			if (settings.ValueType == ScanValueType.Byte || settings.ValueType == ScanValueType.Short || settings.ValueType == ScanValueType.Integer || settings.ValueType == ScanValueType.Long)
 			{
 				var numberStyle = hex.IsChecked == true ? NumberStyles.HexNumber : NumberStyles.Integer;
-				if (!long.TryParse((first.Text ?? ""), numberStyle, null, out var value1)) throw new FormatException("Invalid scan value: " + (first.Text ?? ""));
-				if (!long.TryParse((second.Text ?? ""), numberStyle, null, out var value2) && checkBothInputFields) throw new FormatException("Invalid scan value: " + (second.Text ?? ""));
+				if (!long.TryParse((first.Text ?? ""), numberStyle, null, out var value1)) throw new FormatException(UiText.Format("Invalid scan value: {0}", first.Text));
+				if (!long.TryParse((second.Text ?? ""), numberStyle, null, out var value2) && checkBothInputFields) throw new FormatException(UiText.Format("Invalid scan value: {0}", second.Text));
 
 				if (compareType == ScanCompareType.Between || compareType == ScanCompareType.BetweenOrEqual)
 				{
@@ -63,9 +63,9 @@ namespace ReClassNET.Forms
 				}
 
 				var nf1 = NumberFormat.GuessNumberFormat((first.Text ?? ""));
-				if (!double.TryParse((first.Text ?? ""), NumberStyles.Float, nf1, out var value1)) throw new FormatException("Invalid scan value: " + (first.Text ?? ""));
+				if (!double.TryParse((first.Text ?? ""), NumberStyles.Float, nf1, out var value1)) throw new FormatException(UiText.Format("Invalid scan value: {0}", first.Text));
 				var nf2 = NumberFormat.GuessNumberFormat((second.Text ?? ""));
-				if (!double.TryParse((second.Text ?? ""), NumberStyles.Float, nf2, out var value2) && checkBothInputFields) throw new FormatException("Invalid scan value: " + (second.Text ?? ""));
+				if (!double.TryParse((second.Text ?? ""), NumberStyles.Float, nf2, out var value2) && checkBothInputFields) throw new FormatException(UiText.Format("Invalid scan value: {0}", second.Text));
 
 				if (compareType == ScanCompareType.Between || compareType == ScanCompareType.BetweenOrEqual)
 				{
@@ -100,7 +100,7 @@ namespace ReClassNET.Forms
 			{
 				if (string.IsNullOrEmpty((first.Text ?? "")))
 				{
-					throw new FormatException("Invalid scan value: " + (first.Text ?? ""));
+					throw new FormatException(UiText.Format("Invalid scan value: {0}", first.Text));
 				}
 
 				var encoding = (Encoding)encodingBox.SelectedItem;

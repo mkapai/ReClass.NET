@@ -48,7 +48,7 @@ namespace ReClassNET.DataExchange.Scanner
 			var document = XDocument.Load(entryStream);
 			if (document.Root == null)
 			{
-				logger.Log(LogLevel.Error, "File has not the correct format.");
+				logger.Log(LogLevel.Error, UiText.Get("File has not the correct format."));
 				yield break;
 			}
 
@@ -56,7 +56,7 @@ namespace ReClassNET.DataExchange.Scanner
 			var platform = document.Root.Attribute(XmlPlatformAttribute)?.Value;
 			if (platform != Constants.Platform)
 			{
-				logger.Log(LogLevel.Warning, $"The platform of the file ({platform}) doesn't match the program platform ({Constants.Platform}).");
+				logger.Log(LogLevel.Warning, UiText.Format("The platform of the file ({0}) doesn't match the program platform ({1}).", platform, Constants.Platform));
 			}
 
 			foreach (var element in document.Root.Elements(XmlRecordElement))
@@ -65,7 +65,7 @@ namespace ReClassNET.DataExchange.Scanner
 
 				if (!Enum.TryParse<ScanValueType>(valueTypeStr, out var valueType))
 				{
-					logger?.Log(LogLevel.Warning, $"Unknown value type: {valueTypeStr}");
+					logger?.Log(LogLevel.Warning, UiText.Format("Unknown value type: {0}", valueTypeStr));
 					continue;
 				}
 

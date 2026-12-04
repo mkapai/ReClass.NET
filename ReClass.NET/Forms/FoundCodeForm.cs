@@ -40,7 +40,7 @@ namespace ReClassNET.Forms
 
 			this.process = process;
 
-			Title = $"Find {(trigger == HardwareBreakpointTrigger.Write ? "writes to" : "accesses to")} {address.ToString(Constants.AddressHexFormat)}";
+			this[!TitleProperty] = UiText.Bind(trigger == HardwareBreakpointTrigger.Write ? "Find writes to {0}" : "Find accesses to {0}", address.ToString(Constants.AddressHexFormat));
 			Icon = Dialogs.AppIcon; Width = 700; Height = 560;
 			data = new DataTable();
 			data.Columns.Add("counter", typeof(int));
@@ -128,7 +128,7 @@ namespace ReClassNET.Forms
 			var functionStartAddress = disassembler.RemoteGetFunctionStartAddress(process, info.DebugInfo.ExceptionAddress);
 			if (functionStartAddress.IsNull())
 			{
-				Program.Logger.Log(Logger.LogLevel.Warning, "Could not find the start of the function.");
+				Program.Logger.Log(Logger.LogLevel.Warning, UiText.Get("Could not find the start of the function."));
 
 				return;
 			}

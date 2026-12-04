@@ -45,7 +45,7 @@ namespace ReClassNET.Nodes
 			var tx = x;
 			x = AddAddressOffset(context, x, y);
 
-			x = AddText(context, x, y, context.Settings.TypeColor, HotSpot.NoneId, type) + context.Font.Width;
+			x = AddText(context, x, y, context.Settings.TypeColor, HotSpot.NoneId, UiText.Get(type)) + context.Font.Width;
 			if (!IsWrapped)
 			{
 				x = AddText(context, x, y, context.Settings.NameColor, HotSpot.NameId, Name);
@@ -60,7 +60,7 @@ namespace ReClassNET.Nodes
 			x = AddText(context, x, y, context.Settings.IndexColor, HotSpot.NoneId, ")");
 			x = AddIcon(context, x, y, context.IconProvider.RightArrow, 3, HotSpotType.Click) + context.Font.Width;
 
-			x = AddText(context, x, y, context.Settings.ValueColor, HotSpot.NoneId, $"<Size={MemorySize}>") + context.Font.Width;
+			x = AddText(context, x, y, context.Settings.ValueColor, HotSpot.NoneId, UiText.Format("<Size={0}>", MemorySize)) + context.Font.Width;
 			x = AddIcon(context, x + 2, y, context.IconProvider.Change, 4, HotSpotType.ChangeWrappedType);
 
 			x += context.Font.Width;
