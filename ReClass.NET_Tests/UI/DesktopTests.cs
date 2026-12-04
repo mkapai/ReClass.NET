@@ -216,8 +216,15 @@ public class DesktopTests
             Assert.Equal("Hex16Node", UiText.Get("Hex16Node"));
             Assert.Equal("Int32", UiText.Get("Int32"));
             Assert.Equal(nameof(Utf8TextNode), UiText.Get(nameof(Utf8TextNode)));
+            foreach (var type in NodeTypesBuilder.Types)
+            {
+                var node = BaseNode.CreateInstanceFromType(type, false);
+                node.GetUserInterfaceInfo(out var label, out _);
+                Assert.Equal(label, UiText.Get(label));
+            }
             Assert.Equal("设置", UiText.Get("Settings"));
             Assert.Equal("类", UiText.Get("Classes"));
+            Assert.Equal("枚举", UiText.Get("Enumerations"));
         }
         finally { UiText.Instance.Reload("en"); }
     }
