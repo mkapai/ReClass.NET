@@ -4,6 +4,7 @@ using System.Diagnostics.Contracts;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Dia2Lib;
 using Microsoft.Win32;
 using ReClassNET.Extensions;
@@ -12,6 +13,7 @@ using ReClassNET.Native;
 
 namespace ReClassNET.Symbols
 {
+	[SupportedOSPlatform("windows")]
 	class DiaUtil : IDisposable
 	{
 		public readonly IDiaDataSource DiaDataSource;
@@ -86,6 +88,7 @@ namespace ReClassNET.Symbols
 			}
 		}
 
+		[SupportedOSPlatform("windows")]
 		private void ResolveSearchPath()
 		{
 			using var vsKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\VisualStudio");

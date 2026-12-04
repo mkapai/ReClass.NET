@@ -23,7 +23,7 @@ namespace ReClassNET.Symbols
 
 		protected virtual void Dispose(bool disposing)
 		{
-			if (disposing)
+			if (disposing && OperatingSystem.IsWindows())
 			{
 				Marshal.ReleaseComObject(Object);
 			}

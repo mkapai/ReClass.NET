@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics.Contracts;
 using Icon = Avalonia.Media.Imaging.Bitmap;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Security.Principal;
 using System.Text;
 
@@ -11,6 +12,7 @@ using ReClassNET.Util;
 
 namespace ReClassNET.Native
 {
+	[SupportedOSPlatform("windows")]
 	internal class NativeMethodsWindows : INativeMethods
 	{
 		#region Imports

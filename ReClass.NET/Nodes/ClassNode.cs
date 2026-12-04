@@ -15,7 +15,7 @@ namespace ReClassNET.Nodes
 		public static event ClassCreatedEventHandler ClassCreated;
 
 #if RECLASSNET64
-		public static IntPtr DefaultAddress { get; } = (IntPtr)0x140000000;
+		public static IntPtr DefaultAddress { get; } = new IntPtr(0x140000000L);
 		public static string DefaultAddressFormula { get; } = "140000000";
 #else
 		public static IntPtr DefaultAddress { get; } = (IntPtr)0x400000;

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics.Contracts;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Icon = Avalonia.Media.Imaging.Bitmap;
 
 namespace ReClassNET.Native
@@ -21,6 +22,7 @@ namespace ReClassNET.Native
 			}
 		}
 
+		[UnsupportedOSPlatformGuard("windows")]
 		public static bool IsUnix() => !OperatingSystem.IsWindows();
 
 		public static IntPtr LoadLibrary(string name) => NativeLibrary.TryLoad(name, out var handle) ? handle : IntPtr.Zero;

@@ -17,11 +17,7 @@ namespace ReClassNET.Extensions
 		[DebuggerStepThrough]
 		public static bool MayBeValid(this IntPtr ptr)
 		{
-#if RECLASSNET64
-			return ptr.IsInRange((IntPtr)0x10000, (IntPtr)long.MaxValue);
-#else
-			return ptr.IsInRange((IntPtr)0x10000, (IntPtr)int.MaxValue);
-#endif
+			return ptr.IsInRange((IntPtr)0x10000, IntPtr.MaxValue);
 		}
 
 		[Pure]

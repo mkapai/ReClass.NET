@@ -285,6 +285,10 @@ extern "C" bool RC_CallConv SetHardwareBreakpoint(RC_Pointer id, RC_Pointer addr
 						dr7.RW3 = accessValue;
 						dr7.Len3 = lengthValue;
 						break;
+					case HardwareBreakpointRegister::InvalidRegister:
+					default:
+						ptrace(PTRACE_CONT, tid, nullptr, nullptr);
+						return false;
 					}
 
 					ptrace(PTRACE_POKEUSER, tid, registerAddress, addressValue);

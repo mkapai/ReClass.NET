@@ -26,11 +26,8 @@ namespace ReClass.NET_Tests.Extensions
 			{ (IntPtr)1, false },
 			{ (IntPtr)0x10000, true },
 			{ (IntPtr)int.MaxValue, true },
-#if RECLASSNET64
-			{ (IntPtr)long.MaxValue + 1, false }
-#else
-			{ (IntPtr)int.MaxValue + 1, false }
-#endif
+			{ IntPtr.MaxValue, true },
+			{ IntPtr.MinValue, false }
 		};
 
 		[Theory]
@@ -90,7 +87,7 @@ namespace ReClass.NET_Tests.Extensions
 		{
 			{ (IntPtr)0x10, 0x10L },
 			{ (IntPtr)int.MaxValue, 0x7FFF_FFFFL },
-			{ (IntPtr)int.MaxValue + 1, 0x8000_0000L }
+			{ new IntPtr(0x8000_0000L), 0x8000_0000L }
 		};
 
 		[Theory]

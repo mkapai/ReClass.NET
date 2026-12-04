@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.Diagnostics.Contracts;
 using System.Security.Principal;
-using Microsoft.Win32;
 
 namespace ReClassNET.Util
 {
@@ -24,11 +23,21 @@ namespace ReClassNET.Util
 
 		public static bool IsAtLeastWindows10 { get; }
 
-		//from https://stackoverflow.com/a/11660205
-		public static bool IsAdministrator => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+		public static bool IsAdministrator
+		{
+			get
+			{
+				if (!OperatingSystem.IsWindows()) return false;
+
+				using var identity = WindowsIdentity.GetCurrent();
+				return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+			}
+		}
 
 		static WinUtil()
 		{
+			if (!OperatingSystem.IsWindows()) return;
+
 			var os = Environment.OSVersion;
 			var v = os.Version;
 
@@ -41,22 +50,7 @@ namespace ReClassNET.Util
 			IsAtLeastWindows7 = v.Major >= 7 || v.Major == 6 && v.Minor >= 1;
 			IsAtLeastWindows8 = v.Major >= 7 || v.Major == 6 && v.Minor >= 2;
 
-			try
-			{
-				using var rk = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", false);
-				if (rk != null)
-				{
-					var str = rk.GetValue("CurrentMajorVersionNumber", string.Empty)?.ToString();
-					if (uint.TryParse(str, out var u))
-					{
-						IsAtLeastWindows10 = u >= 10;
-					}
-				}
-			}
-			catch
-			{
-				// ignored
-			}
+			IsAtLeastWindows10 = OperatingSystem.IsWindowsVersionAtLeast(10);
 		}
 
 		/// <summary>Executes the a process with elevated permissions.</summary>
