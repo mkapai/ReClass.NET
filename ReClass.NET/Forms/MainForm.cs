@@ -1,1055 +1,269 @@
 using System;
-using System.ComponentModel;
-using System.Diagnostics.Contracts;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
-using ReClassNET.AddressParser;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using ReClassNET.CodeGenerator;
 using ReClassNET.Controls;
 using ReClassNET.Core;
 using ReClassNET.DataExchange.ReClass;
-using ReClassNET.Extensions;
+using ReClassNET.Logger;
 using ReClassNET.Memory;
-using ReClassNET.MemoryScanner;
-using ReClassNET.MemoryScanner.Comparer;
 using ReClassNET.Nodes;
 using ReClassNET.Plugins;
 using ReClassNET.Project;
 using ReClassNET.UI;
-using ReClassNET.Util;
 using ReClassNET.Util.Conversion;
 
-namespace ReClassNET.Forms
+namespace ReClassNET.Forms;
+
+public partial class MainForm : Window
 {
-	public partial class MainForm : IconForm
-	{
-		private readonly PluginManager pluginManager;
-		private readonly IconProvider iconProvider = new IconProvider();
-
-		private ReClassNetProject currentProject;
-		public ReClassNetProject CurrentProject => currentProject;
-
-		private ClassNode currentClassNode;
-
-		private readonly MemoryBuffer memoryViewBuffer = new MemoryBuffer();
-
-		private Task updateProcessInformationsTask;
-		private Task loadSymbolsTask;
-		private CancellationTokenSource loadSymbolsTaskToken;
-
-		public ProjectView ProjectView => projectView;
-
-		public MenuStrip MainMenu => mainMenuStrip;
-
-		public ClassNode CurrentClassNode
-		{
-			get => currentClassNode;
-			set
-			{
-				currentClassNode = value;
-
-				projectView.SelectedClass = value;
-
-				memoryViewControl.Reset();
-				memoryViewControl.Invalidate();
-			}
-		}
-
-		private void UpdateWindowTitle(string extra = null)
-		{
-			var title = $"{(Program.Settings.RandomizeWindowTitle ? Utils.RandomString(Program.GlobalRandom.Next(15, 20)) : Constants.ApplicationName)} ({Constants.Platform})";
-			if (!string.IsNullOrEmpty(extra))
-			{
-				title += $" - {extra}";
-			}
-			Text = title;
-		}
-
-		public MainForm()
-		{
-			Contract.Ensures(pluginManager != null);
-			Contract.Ensures(currentProject != null);
-
-			InitializeComponent();
-			UpdateWindowTitle();
-
-			mainMenuStrip.Renderer = new CustomToolStripProfessionalRenderer(true, true);
-			toolStrip.Renderer = new CustomToolStripProfessionalRenderer(true, false);
-			isLittleEndianToolStripMenuItem.Checked = BitConverter.IsLittleEndian;
-
-			Program.RemoteProcess.ProcessAttached += sender =>
-			{
-				var text = $"{sender.UnderlayingProcess.Name} (ID: {sender.UnderlayingProcess.Id.ToString()})";
-				processInfoToolStripStatusLabel.Text = text;
-				UpdateWindowTitle(text);
-
-			};
-			Program.RemoteProcess.ProcessClosed += sender =>
-			{
-				UpdateWindowTitle();
-				processInfoToolStripStatusLabel.Text = "No process selected";
-			};
-
-			pluginManager = new PluginManager(new DefaultPluginHost(this, Program.RemoteProcess, Program.Logger));
-		}
-
-		protected override void OnLoad(EventArgs e)
-		{
-			base.OnLoad(e);
-
-			GlobalWindowManager.AddWindow(this);
-
-			pluginManager.LoadAllPlugins(Path.Combine(Application.StartupPath, Constants.PluginsFolder), Program.Logger);
-
-			toolStrip.Items.AddRange(NodeTypesBuilder.CreateToolStripButtons(ReplaceSelectedNodesWithType).ToArray());
-			changeTypeToolStripMenuItem.DropDownItems.AddRange(NodeTypesBuilder.CreateToolStripMenuItems(ReplaceSelectedNodesWithType, false).ToArray());
-
-			var createDefaultProject = true;
-
-			if (Program.CommandLineArgs.FileName != null)
-			{
-				try
-				{
-					LoadProjectFromPath(Program.CommandLineArgs.FileName);
-
-					createDefaultProject = false;
-				}
-				catch (Exception ex)
-				{
-					Program.Logger.Log(ex);
-				}
-			}
-			
-			if (createDefaultProject)
-			{
-				SetProject(new ReClassNetProject());
-
-				LinkedWindowFeatures.CreateDefaultClass();
-			}
-
-			if (Program.CommandLineArgs[Constants.CommandLineOptions.AttachTo] != null)
-			{
-				AttachToProcess(Program.CommandLineArgs[Constants.CommandLineOptions.AttachTo]);
-			}
-		}
-
-		protected override void OnFormClosed(FormClosedEventArgs e)
-		{
-			pluginManager.UnloadAllPlugins();
-
-			GlobalWindowManager.RemoveWindow(this);
-
-			base.OnFormClosed(e);
-		}
-
-		private async void MainForm_FormClosing(object sender, FormClosingEventArgs e)
-		{
-			// Stop the update timer
-			processUpdateTimer.Stop();
-
-			// and cancel all running tasks.
-			if (loadSymbolsTask != null || updateProcessInformationsTask != null)
-			{
-				e.Cancel = true;
-
-				Hide();
-
-				if (loadSymbolsTask != null)
-				{
-					loadSymbolsTaskToken.Cancel();
-
-					try
-					{
-						await loadSymbolsTask;
-					}
-					catch
-					{
-						// ignored
-					}
-
-					loadSymbolsTask = null;
-				}
-
-				if (updateProcessInformationsTask != null)
-				{
-					try
-					{
-						await updateProcessInformationsTask;
-					}
-					catch
-					{
-						// ignored
-					}
-
-					updateProcessInformationsTask = null;
-				}
-
-				Close();
-			}
-		}
-
-		#region Menustrip
-
-		private void fileToolStripMenuItem_DropDownOpening(object sender, EventArgs e)
-		{
-			var lastProcess = Program.Settings.LastProcess;
-			if (string.IsNullOrEmpty(lastProcess))
-			{
-				reattachToProcessToolStripMenuItem.Visible = false;
-			}
-			else
-			{
-				reattachToProcessToolStripMenuItem.Visible = true;
-				reattachToProcessToolStripMenuItem.Text = $"Re-Attach to '{lastProcess}'";
-			}
-		}
-
-		private void reattachToProcessToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			var lastProcess = Program.Settings.LastProcess;
-			if (string.IsNullOrEmpty(lastProcess))
-			{
-				return;
-			}
-
-			AttachToProcess(lastProcess);
-		}
-
-		private void detachToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			Program.RemoteProcess.Close();
-		}
-
-		private void newClassToolStripButton_Click(object sender, EventArgs e)
-		{
-			LinkedWindowFeatures.CreateDefaultClass();
-		}
-
-		private void openProjectToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			try
-			{
-				var path = ShowOpenProjectFileDialog();
-				if (path != null)
-				{
-					LoadProjectFromPath(path);
-				}
-			}
-			catch (Exception ex)
-			{
-				Program.Logger.Log(ex);
-			}
-		}
-
-		private void mergeWithProjectToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			try
-			{
-				var path = ShowOpenProjectFileDialog();
-				if (path != null)
-				{
-					LoadProjectFromPath(path, ref currentProject);
-				}
-			}
-			catch (Exception ex)
-			{
-				Program.Logger.Log(ex);
-			}
-		}
-
-		private void goToClassToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			using var csf = new ClassSelectionForm(currentProject.Classes.OrderBy(c => c.Name));
-
-			if (csf.ShowDialog() == DialogResult.OK)
-			{
-				var selectedClassNode = csf.SelectedClass;
-				if (selectedClassNode != null)
-				{
-					projectView.SelectedClass = selectedClassNode;
-				}
-			}
-		}
-
-		private void clearProjectToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			SetProject(new ReClassNetProject());
-		}
-
-		private void saveToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			if (!currentProject.Classes.Any())
-			{
-				return;
-			}
-
-			if (string.IsNullOrEmpty(currentProject.Path))
-			{
-				saveAsToolStripMenuItem_Click(sender, e);
-
-				return;
-			}
-
-			var file = new ReClassNetFile(currentProject);
-			file.Save(currentProject.Path, Program.Logger);
-		}
-
-		private void saveAsToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			if (!currentProject.Classes.Any())
-			{
-				return;
-			}
-
-			using var sfd = new SaveFileDialog
-			{
-				DefaultExt = ReClassNetFile.FileExtension,
-				Filter = $"{ReClassNetFile.FormatName} (*{ReClassNetFile.FileExtension})|*{ReClassNetFile.FileExtension}"
-			};
-
-			if (sfd.ShowDialog() == DialogResult.OK)
-			{
-				currentProject.Path = sfd.FileName;
-
-				saveToolStripMenuItem_Click(sender, e);
-			}
-		}
-
-		private void settingsToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			using var sd = new SettingsForm(Program.Settings, CurrentProject.TypeMapping);
-
-			sd.ShowDialog();
-		}
-
-		private void pluginsToolStripButton_Click(object sender, EventArgs e)
-		{
-			using var pf = new PluginForm(pluginManager);
-
-			pf.ShowDialog();
-		}
-
-		private void quitToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			Close();
-		}
-
-		private void memoryViewerToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			new ProcessInfoForm(Program.RemoteProcess).Show();
-		}
-
-		private void memorySearcherToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			new ScannerForm(Program.RemoteProcess).Show();
-		}
-
-		private void namedAddressesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			new NamedAddressesForm(Program.RemoteProcess).Show();
-		}
-
-		private void isLittleEndianToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			Program.RemoteProcess.BitConverter = isLittleEndianToolStripMenuItem.Checked ? (EndianBitConverter)EndianBitConverter.Little : EndianBitConverter.Big;
-		}
-
-		private void loadSymbolToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			using var ofd = new OpenFileDialog
-			{
-				Filter = "Program Debug Database (*.pdb)|*.pdb|All Files (*.*)|*.*"
-			};
-
-
-			if (ofd.ShowDialog() == DialogResult.OK)
-			{
-				try
-				{
-					Program.RemoteProcess.Symbols.LoadSymbolsFromPDB(ofd.FileName);
-				}
-				catch (Exception ex)
-				{
-					Program.Logger.Log(ex);
-				}
-			}
-		}
-
-		private void loadSymbolsToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			LoadAllSymbolsForCurrentProcess();
-		}
-
-		private void ControlRemoteProcessToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			if (!Program.RemoteProcess.IsValid)
-			{
-				return;
-			}
-
-			var action = ControlRemoteProcessAction.Terminate;
-			if (sender == resumeProcessToolStripMenuItem)
-			{
-				action = ControlRemoteProcessAction.Resume;
-			}
-			else if (sender == suspendProcessToolStripMenuItem)
-			{
-				action = ControlRemoteProcessAction.Suspend;
-			}
-
-			Program.RemoteProcess.ControlRemoteProcess(action);
-		}
-
-		private void cleanUnusedClassesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			currentProject.RemoveUnusedClasses();
-		}
-
-		private void generateCppCodeToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			ShowCodeGeneratorForm(new CppCodeGenerator(currentProject.TypeMapping));
-		}
-
-		private void generateCSharpCodeToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			ShowCodeGeneratorForm(new CSharpCodeGenerator());
-		}
-
-		private void aboutToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			using var af = new AboutForm();
-
-			af.ShowDialog();
-		}
-
-		#endregion
-
-		#region Toolstrip
-
-		private void attachToProcessToolStripSplitButton_ButtonClick(object sender, EventArgs e)
-		{
-			using var pb = new ProcessBrowserForm(Program.Settings.LastProcess);
-
-			if (pb.ShowDialog() == DialogResult.OK)
-			{
-				if (pb.SelectedProcess != null)
-				{
-					AttachToProcess(pb.SelectedProcess);
-
-					if (pb.LoadSymbols)
-					{
-						LoadAllSymbolsForCurrentProcess();
-					}
-				}
-			}
-		}
-
-		private void attachToProcessToolStripSplitButton_DropDownClosed(object sender, EventArgs e)
-		{
-			attachToProcessToolStripSplitButton.DropDownItems.Clear();
-		}
-
-		private void attachToProcessToolStripSplitButton_DropDownOpening(object sender, EventArgs e)
-		{
-			attachToProcessToolStripSplitButton.DropDownItems.AddRange(
-				Program.CoreFunctions.EnumerateProcesses()
-					.OrderBy(p => p.Name).ThenBy(p => p.Id, IntPtrComparer.Instance)
-					.Select(p => new ToolStripMenuItem($"[{p.Id}] {p.Name}", p.Icon, (sender2, e2) => AttachToProcess(p)))
-					.Cast<ToolStripItem>()
-					.ToArray()
-			);
-		}
-
-		private void selectedNodeContextMenuStrip_Opening(object sender, CancelEventArgs e)
-		{
-			var selectedNodes = memoryViewControl.GetSelectedNodes();
-
-			var count = selectedNodes.Count;
-			var node = selectedNodes.Select(s => s.Node).FirstOrDefault();
-			var parentNode = node?.GetParentContainer();
-
-			var nodeIsClass = node is ClassNode;
-			var nodeIsContainer = node is BaseContainerNode;
-			var nodeIsSearchableValueNode = node switch
-			{
-				BaseHexNode _ => true,
-				FloatNode _ => true,
-				DoubleNode _ => true,
-				Int8Node _ => true,
-				UInt8Node _ => true,
-				Int16Node _ => true,
-				UInt16Node _ => true,
-				Int32Node _ => true,
-				UInt32Node _ => true,
-				Int64Node _ => true,
-				UInt64Node _ => true,
-				NIntNode _ => true,
-				NUIntNode _ => true,
-				Utf8TextNode _ => true,
-				Utf16TextNode _ => true,
-				Utf32TextNode _ => true,
-				_ => false
-			};
-
-			addBytesToolStripMenuItem.Enabled = parentNode != null || nodeIsContainer;
-			insertBytesToolStripMenuItem.Enabled = count == 1 && parentNode != null && !nodeIsContainer;
-
-			changeTypeToolStripMenuItem.Enabled = count > 0 && !nodeIsClass;
-
-			createClassFromNodesToolStripMenuItem.Enabled = count > 0 && !nodeIsClass;
-			dissectNodesToolStripMenuItem.Enabled = count > 0 && !nodeIsClass;
-			searchForEqualValuesToolStripMenuItem.Enabled = count == 1 && nodeIsSearchableValueNode;
-
-			pasteNodesToolStripMenuItem.Enabled = count == 1 && ReClassClipboard.ContainsNodes;
-			removeToolStripMenuItem.Enabled = !nodeIsClass;
-
-			copyAddressToolStripMenuItem.Enabled = !nodeIsClass;
-
-			showCodeOfClassToolStripMenuItem.Enabled = nodeIsClass;
-			shrinkClassToolStripMenuItem.Enabled = nodeIsClass;
-
-			hideNodesToolStripMenuItem.Enabled = selectedNodes.All(h => !(h.Node is ClassNode));
-
-			unhideChildNodesToolStripMenuItem.Enabled = count == 1 && node is BaseContainerNode bcn && bcn.Nodes.Any(n => n.IsHidden);
-			unhideNodesAboveToolStripMenuItem.Enabled = count == 1 && parentNode != null && parentNode.TryGetPredecessor(node, out var predecessor) && predecessor.IsHidden;
-			unhideNodesBelowToolStripMenuItem.Enabled = count == 1 && parentNode != null && parentNode.TryGetSuccessor(node, out var successor) && successor.IsHidden;
-		}
-
-		private void addBytesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			if (!(sender is IntegerToolStripMenuItem item))
-			{
-				return;
-			}
-
-			AddBytesToClass(item.Value);
-		}
-
-		private void addXBytesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			AskAddOrInsertBytes("Add Bytes", AddBytesToClass);
-		}
-
-		private void insertBytesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			if (!(sender is IntegerToolStripMenuItem item))
-			{
-				return;
-			}
-
-			InsertBytesInClass(item.Value);
-		}
-
-		private void insertXBytesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			AskAddOrInsertBytes("Insert Bytes", InsertBytesInClass);
-		}
-
-		private void createClassFromNodesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			var selectedNodes = memoryViewControl.GetSelectedNodes();
-
-			if (selectedNodes.Count > 0 && !(selectedNodes[0].Node is ClassNode))
-			{
-				if (selectedNodes[0].Node.GetParentContainer() is ClassNode parentNode)
-				{
-					var newClassNode = ClassNode.Create();
-					selectedNodes.Select(h => h.Node).ForEach(newClassNode.AddNode);
-
-					var classInstanceNode = new ClassInstanceNode();
-					classInstanceNode.ChangeInnerNode(newClassNode);
-
-					parentNode.InsertNode(selectedNodes[0].Node, classInstanceNode);
-
-					selectedNodes.Select(h => h.Node).ForEach(c => parentNode.RemoveNode(c));
-
-					ClearSelection();
-				}
-			}
-		}
-
-		private void dissectNodesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			var hexNodes = memoryViewControl.GetSelectedNodes().Where(h => h.Node is BaseHexNode).ToList();
-			if (!hexNodes.Any())
-			{
-				return;
-			}
-
-			foreach (var g in hexNodes.GroupBy(n => n.Node.GetParentContainer()))
-			{
-				NodeDissector.DissectNodes(g.Select(h => (BaseHexNode)h.Node), Program.RemoteProcess, g.First().Memory);
-			}
-
-			ClearSelection();
-		}
-
-		private void searchForEqualValuesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			var selectedNode = memoryViewControl.GetSelectedNodes().FirstOrDefault();
-			if (selectedNode == null)
-			{
-				return;
-			}
-
-			var bitConverter = Program.RemoteProcess.BitConverter;
-
-			IScanComparer comparer;
-			switch (selectedNode.Node)
-			{
-				case BaseHexNode node:
-					comparer = new ArrayOfBytesMemoryComparer(node.ReadValueFromMemory(selectedNode.Memory));
-					break;
-				case FloatNode node:
-					comparer = new FloatMemoryComparer(ScanCompareType.Equal, ScanRoundMode.Normal, 2, node.ReadValueFromMemory(selectedNode.Memory), 0.0f, bitConverter);
-					break;
-				case DoubleNode node:
-					comparer = new DoubleMemoryComparer(ScanCompareType.Equal, ScanRoundMode.Normal, 2, node.ReadValueFromMemory(selectedNode.Memory), 0.0, bitConverter);
-					break;
-				case Int8Node node:
-					comparer = new ByteMemoryComparer(ScanCompareType.Equal, (byte)node.ReadValueFromMemory(selectedNode.Memory), 0);
-					break;
-				case UInt8Node node:
-					comparer = new ByteMemoryComparer(ScanCompareType.Equal, node.ReadValueFromMemory(selectedNode.Memory), 0);
-					break;
-				case Int16Node node:
-					comparer = new ShortMemoryComparer(ScanCompareType.Equal, node.ReadValueFromMemory(selectedNode.Memory), 0, bitConverter);
-					break;
-				case UInt16Node node:
-					comparer = new ShortMemoryComparer(ScanCompareType.Equal, (short)node.ReadValueFromMemory(selectedNode.Memory), 0, bitConverter);
-					break;
-				case Int32Node node:
-					comparer = new IntegerMemoryComparer(ScanCompareType.Equal, node.ReadValueFromMemory(selectedNode.Memory), 0, bitConverter);
-					break;
-				case UInt32Node node:
-					comparer = new IntegerMemoryComparer(ScanCompareType.Equal, (int)node.ReadValueFromMemory(selectedNode.Memory), 0, bitConverter);
-					break;
-				case Int64Node node:
-					comparer = new LongMemoryComparer(ScanCompareType.Equal, node.ReadValueFromMemory(selectedNode.Memory), 0L, bitConverter);
-					break;
-				case UInt64Node node:
-					comparer = new LongMemoryComparer(ScanCompareType.Equal, (long)node.ReadValueFromMemory(selectedNode.Memory), 0L, bitConverter);
-					break;
-				case NIntNode node:
-				{
-					var value = node.ReadValueFromMemory(selectedNode.Memory);
-#if RECLASSNET64
-					comparer = new LongMemoryComparer(ScanCompareType.Equal, value.ToInt64(), 0L, bitConverter);
-#else
-					comparer = new IntegerMemoryComparer(ScanCompareType.Equal, value.ToInt32(), 0, bitConverter);
-#endif
-					break;
-				}
-				case NUIntNode node:
-				{
-					var value = node.ReadValueFromMemory(selectedNode.Memory);
-#if RECLASSNET64
-					comparer = new LongMemoryComparer(ScanCompareType.Equal, (long)value.ToUInt64(), 0L, bitConverter);
-#else
-					comparer = new IntegerMemoryComparer(ScanCompareType.Equal, (int)value.ToUInt32(), 0, bitConverter);
-#endif
-					break;
-				}
-				case Utf8TextNode node:
-					comparer = new StringMemoryComparer(node.ReadValueFromMemory(selectedNode.Memory), Encoding.UTF8, true);
-					break;
-				case Utf16TextNode node:
-					comparer = new StringMemoryComparer(node.ReadValueFromMemory(selectedNode.Memory), Encoding.Unicode, true);
-					break;
-				case Utf32TextNode node:
-					comparer = new StringMemoryComparer(node.ReadValueFromMemory(selectedNode.Memory), Encoding.UTF32, true);
-					break;
-				default:
-					return;
-			}
-
-			LinkedWindowFeatures.StartMemoryScan(comparer);
-		}
-
-		private void findOutWhatAccessesThisAddressToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			FindWhatInteractsWithSelectedNode(false);
-		}
-
-		private void findOutWhatWritesToThisAddressToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			FindWhatInteractsWithSelectedNode(true);
-		}
-
-		private void copyNodeToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			CopySelectedNodesToClipboard();
-		}
-
-		private void pasteNodesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			PasteNodeFromClipboardToSelection();
-		}
-
-		private void removeToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			RemoveSelectedNodes();
-		}
-
-		private void hideNodesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			HideSelectedNodes();
-		}
-
-		private void unhideChildNodesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			UnhideChildNodes();
-		}
-
-		private void unhideNodesAboveToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			UnhideNodesAbove();
-		}
-
-		private void unhideNodesBelowToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			UnhideNodesBelow();
-		}
-
-		private void copyAddressToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			var selectedNodes = memoryViewControl.GetSelectedNodes();
-			if (selectedNodes.Count > 0)
-			{
-				Clipboard.SetText(selectedNodes.First().Address.ToString("X"));
-			}
-		}
-
-		private void showCodeOfClassToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			if (memoryViewControl.GetSelectedNodes().FirstOrDefault()?.Node is ClassNode node)
-			{
-				ShowPartialCodeGeneratorForm(new[] { node });
-			}
-		}
-
-		private void shrinkClassToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			var node = memoryViewControl.GetSelectedNodes().Select(s => s.Node).FirstOrDefault();
-			if (!(node is ClassNode classNode))
-			{
-				return;
-			}
-
-			foreach (var nodeToDelete in classNode.Nodes.Reverse().TakeWhile(n => n is BaseHexNode))
-			{
-				classNode.RemoveNode(nodeToDelete);
-			}
-		}
-
-#endregion
-
-		private void MainForm_DragEnter(object sender, DragEventArgs e)
-		{
-			if (e.Data.GetDataPresent(DataFormats.FileDrop))
-			{
-				if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Any())
-				{
-					switch (Path.GetExtension(files.First()))
-					{
-						case ReClassNetFile.FileExtension:
-						case ReClassQtFile.FileExtension:
-						case ReClassFile.FileExtension:
-							e.Effect = DragDropEffects.Copy;
-							break;
-					}
-				}
-			}
-		}
-
-		private void MainForm_DragDrop(object sender, DragEventArgs e)
-		{
-			if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Any())
-			{
-				try
-				{
-					var path = files.First();
-
-					LoadProjectFromPath(path);
-				}
-				catch (Exception ex)
-				{
-					Program.Logger.Log(ex);
-				}
-			}
-		}
-
-		private void processUpdateTimer_Tick(object sender, EventArgs e)
-		{
-			if (updateProcessInformationsTask != null && !updateProcessInformationsTask.IsCompleted)
-			{
-				return;
-			}
-
-			updateProcessInformationsTask = Program.RemoteProcess.UpdateProcessInformationsAsync();
-		}
-
-		private void classesView_ClassSelected(object sender, ClassNode node)
-		{
-			CurrentClassNode = node;
-		}
-
-		private void memoryViewControl_KeyDown(object sender, KeyEventArgs args)
-		{
-			switch (args.KeyCode)
-			{
-				case Keys.C when args.Control:
-					CopySelectedNodesToClipboard();
-					break;
-				case Keys.V when args.Control:
-					PasteNodeFromClipboardToSelection();
-					break;
-
-				case Keys.Delete:
-					RemoveSelectedNodes();
-					break;
-
-				case Keys.F2:
-					EditSelectedNodeName();
-					break;
-			}
-		}
-
-		private void memoryViewControl_SelectionChanged(object sender, EventArgs e)
-		{
-			if (!(sender is MemoryViewControl memoryView))
-			{
-				return;
-			}
-
-			var selectedNodes = memoryView.GetSelectedNodes();
-
-			var node = selectedNodes.FirstOrDefault()?.Node;
-			var parentContainer = node?.GetParentContainer();
-			var nodeIsClass = node is ClassNode;
-			var isContainerNode = node is BaseContainerNode;
-
-			addBytesToolStripDropDownButton.Enabled = parentContainer != null || isContainerNode;
-			insertBytesToolStripDropDownButton.Enabled = selectedNodes.Count == 1 && parentContainer != null && !isContainerNode;
-
-			var enabled = selectedNodes.Count > 0 && !nodeIsClass;
-			toolStrip.Items.OfType<TypeToolStripButton>().ForEach(b => b.Enabled = enabled);
-		}
-
-		private void memoryViewControl_ChangeClassTypeClick(object sender, NodeClickEventArgs e)
-		{
-			var classes = CurrentProject.Classes.OrderBy(c => c.Name);
-
-			if (e.Node is FunctionNode functionNode)
-			{
-				var noneClass = new ClassNode(false)
-				{
-					Name = "None"
-				};
-
-				using var csf = new ClassSelectionForm(classes.Prepend(noneClass));
-
-				if (csf.ShowDialog() == DialogResult.OK)
-				{
-					var selectedClassNode = csf.SelectedClass;
-					if (selectedClassNode != null)
-					{
-						if (selectedClassNode == noneClass)
-						{
-							selectedClassNode = null;
-						}
-
-						functionNode.BelongsToClass = selectedClassNode;
-					}
-				}
-			}
-			else if (e.Node is BaseWrapperNode refNode)
-			{
-				using var csf = new ClassSelectionForm(classes);
-
-				if (csf.ShowDialog() == DialogResult.OK)
-				{
-					var selectedClassNode = csf.SelectedClass;
-					if (refNode.CanChangeInnerNodeTo(selectedClassNode))
-					{
-						if (!refNode.GetRootWrapperNode().ShouldPerformCycleCheckForInnerNode() || IsCycleFree(e.Node.GetParentClass(), selectedClassNode))
-						{
-							refNode.ChangeInnerNode(selectedClassNode);
-						}
-					}
-				}
-			}
-		}
-
-		private void memoryViewControl_ChangeWrappedTypeClick(object sender, NodeClickEventArgs e)
-		{
-			if (e.Node is BaseWrapperNode wrapperNode)
-			{
-				var items = NodeTypesBuilder.CreateToolStripMenuItems(t =>
-				{
-					var node = BaseNode.CreateInstanceFromType(t);
-					if (wrapperNode.CanChangeInnerNodeTo(node))
-					{
-						wrapperNode.ChangeInnerNode(node);
-					}
-				}, wrapperNode.CanChangeInnerNodeTo(null));
-
-				var menu = new ContextMenuStrip();
-				menu.Items.AddRange(items.ToArray());
-				menu.Show(this, e.Location);
-			}
-		}
-
-		private void memoryViewControl_ChangeEnumTypeClick(object sender, NodeClickEventArgs e)
-		{
-			if (e.Node is EnumNode enumNode)
-			{
-				using var csf = new EnumSelectionForm(CurrentProject);
-
-				var size = enumNode.Enum.Size;
-
-				if (csf.ShowDialog() == DialogResult.OK)
-				{
-					var @enum = csf.SelectedItem;
-					if (@enum != null)
-					{
-						enumNode.ChangeEnum(@enum);
-					}
-				}
-
-				if (size != enumNode.Enum.Size)
-				{
-					// Update the parent container because the enum size has changed.
-					enumNode.GetParentContainer()?.ChildHasChanged(enumNode);
-				}
-
-				foreach (var @enum in CurrentProject.Enums)
-				{
-					projectView.UpdateEnumNode(@enum);
-				}
-			}
-		}
-
-		private void showCodeOfClassToolStripMenuItem2_Click(object sender, EventArgs e)
-		{
-			var classNode = projectView.SelectedClass;
-			if (classNode == null)
-			{
-				return;
-			}
-
-			ShowPartialCodeGeneratorForm(new[] { classNode });
-		}
-
-		private void enableHierarchyViewToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			var isChecked = !enableHierarchyViewToolStripMenuItem.Checked;
-
-			enableHierarchyViewToolStripMenuItem.Checked = isChecked;
-
-			expandAllClassesToolStripMenuItem.Enabled = collapseAllClassesToolStripMenuItem.Enabled = isChecked;
-
-			projectView.EnableClassHierarchyView = isChecked;
-		}
-
-		private void autoExpandHierarchyViewToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			var isChecked = !autoExpandHierarchyViewToolStripMenuItem.Checked;
-
-			autoExpandHierarchyViewToolStripMenuItem.Checked = isChecked;
-
-			projectView.AutoExpandClassNodes = isChecked;
-		}
-
-		private void expandAllClassesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			projectView.ExpandAllClassNodes();
-		}
-
-		private void collapseAllClassesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			projectView.CollapseAllClassNodes();
-		}
-
-		private void removeUnusedClassesToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			CurrentProject.RemoveUnusedClasses();
-		}
-
-		private void deleteClassToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			var classNode = projectView.SelectedClass;
-			if (classNode == null)
-			{
-				return;
-			}
-
-			try
-			{
-				CurrentProject.Remove(classNode);
-			}
-			catch (ClassReferencedException ex)
-			{
-				Program.Logger.Log(ex);
-			}
-		}
-
-		private void editEnumsToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			using var elf = new EnumListForm(currentProject);
-
-			elf.ShowDialog();
-		}
-
-		private void editEnumToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			var @enum = projectView.SelectedEnum;
-			if (@enum != null)
-			{
-				using var eef = new EnumEditorForm(@enum);
-
-				eef.ShowDialog();
-			}
-		}
-
-		private void showEnumsToolStripMenuItem_Click(object sender, EventArgs e)
-		{
-			using var elf = new EnumListForm(currentProject);
-
-			elf.ShowDialog();
-		}
-
-		private void memoryViewControl_DrawContextRequested(object sender, DrawContextRequestEventArgs args)
-		{
-			var process = Program.RemoteProcess;
-
-			var classNode = CurrentClassNode;
-			if (classNode != null)
-			{
-				memoryViewBuffer.Size = classNode.MemorySize;
-
-				IntPtr address;
-				try
-				{
-					address = process.ParseAddress(classNode.AddressFormula);
-				}
-				catch (ParseException)
-				{
-					address = IntPtr.Zero;
-				}
-				memoryViewBuffer.UpdateFrom(process, address);
-
-				args.Settings = Program.Settings;
-				args.IconProvider = iconProvider;
-				args.Process = process;
-				args.Memory = memoryViewBuffer;
-				args.Node = classNode;
-				args.BaseAddress = address;
-			}
-		}
-	}
+    private readonly WrapPanel toolbar = new();
+    private readonly ProjectView projectView = new();
+    private readonly MemoryViewControl memoryViewControl = new();
+    private readonly TextBlock status = new();
+    private readonly TextBlock processLabel = new() { Text = "No process selected" };
+    private readonly PluginManager pluginManager;
+    private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private Task updateProcessInformationsTask, loadSymbolsTask;
+    private CancellationTokenSource loadSymbolsTaskToken;
+    private ReClassNetProject currentProject;
+    public ReClassNetProject CurrentProject => currentProject;
+    public ProjectView ProjectView => projectView;
+    public Menu MainMenu { get; } = new();
+    public ClassNode CurrentClassNode
+    {
+        get => memoryViewControl.Node;
+        set { if (memoryViewControl.Node == value) return; memoryViewControl.Node = value; projectView.SelectedClass = value; }
+    }
+
+    public MainForm()
+    {
+        Title = WindowTitle();
+        Icon = Dialogs.AppIcon; Width = 1100; Height = 720; MinWidth = 620; MinHeight = 360;
+        Topmost = Program.Settings.StayOnTop;
+        pluginManager = new PluginManager(new DefaultPluginHost(this, Program.RemoteProcess, Program.Logger));
+        projectView.ClassSelected += n => CurrentClassNode = n;
+        var split = new Grid { ColumnDefinitions = new ColumnDefinitions("220,4,*") };
+        var divider = new GridSplitter { ResizeDirection = GridResizeDirection.Columns };
+        var scroll = new ScrollViewer { Content = memoryViewControl, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+        scroll.ScrollChanged += (_, _) => memoryViewControl.InvalidateVisual();
+        Grid.SetColumn(divider, 1); Grid.SetColumn(scroll, 2);
+        split.Children.Add(projectView); split.Children.Add(divider); split.Children.Add(scroll);
+        var header = new StackPanel { Children = { MainMenu, toolbar } };
+        Content = Dialogs.Panel(split, header, Dialogs.Row(processLabel, status));
+        DragDrop.SetAllowDrop(this,true);
+        AddHandler(DragDrop.DragOverEvent, (_,e) =>
+        {
+            e.DragEffects = e.DataTransfer.TryGetFiles()?.Any(f => IsProject(f.Path.LocalPath)) == true ? DragDropEffects.Copy : DragDropEffects.None;
+        });
+        AddHandler(DragDrop.DropEvent, (_,e) =>
+        {
+            var path=e.DataTransfer.TryGetFiles()?.Select(f => f.TryGetLocalPath()).FirstOrDefault(IsProject);
+            if (path != null) { try { LoadProjectFromPath(path); } catch (Exception ex) { Program.Logger.Log(ex); } }
+        });
+        Program.RemoteProcess.ProcessAttached += OnProcessChange;
+        Program.RemoteProcess.ProcessClosed += OnProcessChange;
+        memoryViewControl.ChangeType += ChangeType;
+        memoryViewControl.KeyDown += (_, e) =>
+        {
+            switch (e.Key)
+            {
+                case Key.Delete: RemoveSelectedNodes(); break;
+                case Key.F2: EditSelectedNodeName(); break;
+                case Key.C when e.KeyModifiers == KeyModifiers.Control: CopySelectedNodesToClipboard(); break;
+                case Key.V when e.KeyModifiers == KeyModifiers.Control: PasteNodeFromClipboardToSelection(); break;
+                default: return;
+            }
+            e.Handled = true;
+        };
+        var ticks = 0;
+        refresh.Tick += (_, _) =>
+        {
+            memoryViewControl.InvalidateVisual();
+            if (++ticks % 4 == 0 && Program.RemoteProcess.IsValid && updateProcessInformationsTask?.IsCompleted != false)
+                updateProcessInformationsTask = Program.RemoteProcess.UpdateProcessInformationsAsync();
+        };
+        Opened += (_, _) =>
+        {
+            pluginManager.LoadAllPlugins(Path.Combine(AppContext.BaseDirectory, Constants.PluginsFolder), Program.Logger);
+            BuildMenus();
+            SetProject(new ReClassNetProject());
+            if (Program.CommandLineArgs.FileName is { } file)
+            {
+                try { LoadProjectFromPath(file); } catch (Exception ex) { Program.Logger.Log(ex); }
+            }
+            else LinkedWindowFeatures.CreateDefaultClass();
+            if (Program.CommandLineArgs[Constants.CommandLineOptions.AttachTo] is { } processName) AttachToProcess(processName);
+            refresh.Start();
+        };
+        Closing += async (_, e) =>
+        {
+            refresh.Stop();
+            loadSymbolsTaskToken?.Cancel();
+            var tasks = new[] { updateProcessInformationsTask, loadSymbolsTask }.Where(t => t != null && !t.IsCompleted).ToArray();
+            if (tasks.Length == 0) return;
+            e.Cancel = true;
+            try { await Task.WhenAll(tasks); } catch (OperationCanceledException) { }
+            Close();
+        };
+        Closed += (_, _) =>
+        {
+            Program.RemoteProcess.ProcessAttached -= OnProcessChange;
+            Program.RemoteProcess.ProcessClosed -= OnProcessChange;
+            if (currentProject != null) ClassNode.ClassCreated -= currentProject.AddClass;
+            pluginManager.UnloadAllPlugins();
+        };
+    }
+
+    private static bool IsProject(string path) => Path.GetExtension(path)?.ToLowerInvariant() is
+        ReClassNetFile.FileExtension or ReClassFile.FileExtension or ReClassQtFile.FileExtension;
+
+    private static string WindowTitle() => (Program.Settings.RandomizeWindowTitle ?
+        Util.Utils.RandomString(Program.GlobalRandom.Next(15,20)) : Constants.ApplicationName) + " (" + Constants.Platform + ")";
+
+    private void OnProcessChange(RemoteProcess process)
+    {
+        Title = WindowTitle() + (process.UnderlayingProcess == null ? "" : " – " + process.UnderlayingProcess.Name);
+        processLabel.Text = process.UnderlayingProcess is { } info ? $"{info.Name} ({info.Id})" : "No process selected";
+    }
+
+    internal static MenuItem Item(string label, Action action)
+    {
+        var item = new MenuItem { Header = label };
+        item.Click += (_, _) => { try { action(); } catch (Exception ex) { Program.Logger.Log(ex); } };
+        return item;
+    }
+
+    internal static MenuItem Group(string label, params MenuItem[] items) {
+        var group = new MenuItem { Header = label };
+        foreach (var item in items) group.Items.Add(item);
+        return group;
+    }
+    private MenuItem AsyncItem(string label, Func<Task> action, string shortcut = null)
+    {
+        var item = Item(label, async () => { try { await action(); } catch (Exception ex) { Program.Logger.Log(ex); } });
+        if (shortcut != null) item.HotKey = KeyGesture.Parse(shortcut);
+        return item;
+    }
+
+    private void BuildMenus()
+    {
+        var file = Group("_File",
+            Item("New project", () => { SetProject(new ReClassNetProject()); LinkedWindowFeatures.CreateDefaultClass(); }),
+            AsyncItem("Open…", async () => { if (await ShowOpenProjectFileDialog() is { } p) LoadProjectFromPath(p); }, "Ctrl+O"),
+            AsyncItem("Merge…", async () => { if (await ShowOpenProjectFileDialog() is { } p) LoadProjectFromPath(p, ref currentProject); }),
+            AsyncItem("Save", () => Save(false), "Ctrl+S"), AsyncItem("Save as…", () => Save(true), "Ctrl+Shift+S"), Item("Quit", Close));
+        var edit = Group("_Class", Item("New class", () => LinkedWindowFeatures.CreateDefaultClass()),
+            AsyncItem("Go to class…", async () => { if (await Dialogs.Choose(this,"Go to class",currentProject.Classes,c => c.Name) is { } n) CurrentClassNode = n; }, "Ctrl+F"),
+            Item("Remove class", () => { if (CurrentClassNode != null) currentProject.Remove(CurrentClassNode); }),
+            Item("Show class hierarchy", () => projectView.EnableClassHierarchyView = !projectView.EnableClassHierarchyView),
+            Item("Expand all", () => projectView.ExpandAll()), Item("Collapse all", () => projectView.CollapseAll()),
+            Item("Remove unused classes", () => currentProject.RemoveUnusedClasses()), Item("Enumerations…", () => new EnumListForm(currentProject).Show(this)));
+        var process = Group("_Process", AsyncItem("Attach…", BrowseProcess),
+            Item("Reattach", () => AttachToProcess(Program.Settings.LastProcess)), Item("Detach", Program.RemoteProcess.Close),
+            Item("Modules and sections", () => new ProcessInfoForm(Program.RemoteProcess).Show(this)),
+            Item("Memory scanner", () => new ScannerForm(Program.RemoteProcess).Show(this)),
+            Item("Named addresses", () => new NamedAddressesForm(Program.RemoteProcess).Show(this)),
+            Item("Little endian", () => Program.RemoteProcess.BitConverter = EndianBitConverter.Little),
+            Item("Big endian", () => Program.RemoteProcess.BitConverter = EndianBitConverter.Big));
+        foreach (var a in Enum.GetValues<ControlRemoteProcessAction>()) process.Items.Add(Item(a.ToString(), () => Program.RemoteProcess.ControlRemoteProcess(a)));
+        if (OperatingSystem.IsWindows())
+        {
+            process.Items.Add(AsyncItem("Load PDB…", async () => { if (await Dialogs.Open(this,"Program database","*.pdb") is { } p) Program.RemoteProcess.Symbols.LoadSymbolsFromPDB(p); }));
+            process.Items.Add(Item("Load module symbols", LoadAllSymbolsForCurrentProcess));
+        }
+        MainMenu.Items.Add(file); MainMenu.Items.Add(edit); MainMenu.Items.Add(process);
+        MainMenu.Items.Add(Group("_Code", Item("Generate C++", () => ShowCodeGeneratorForm(new CppCodeGenerator(CurrentProject.TypeMapping))),
+            Item("Generate C#", () => ShowCodeGeneratorForm(new CSharpCodeGenerator()))));
+        MainMenu.Items.Add(Group("_Tools", Item("Settings…", () => new SettingsForm(Program.Settings,CurrentProject.TypeMapping).ShowDialog(this)),
+            Item("Plugins…", () => new PluginForm(pluginManager).ShowDialog(this)), Item("Log", ((GuiLogger)Program.Logger).ShowForm),
+            Item("About", () => Dialogs.Window("About ReClass.NET",420,160,new TextBlock { Margin=new Thickness(18),Text=Constants.ApplicationName + " " + Constants.ApplicationVersion + Environment.NewLine + Constants.HomepageUrl }).ShowDialog(this))));
+        void Tool(string label, Avalonia.Media.IImage image, Action action)
+        {
+            var button = Dialogs.Button(label,action);
+            button.Content = new Image { Source = image, Width=16,Height=16 };
+            button.Padding = new Thickness(4); ToolTip.SetTip(button,label);
+            toolbar.Children.Add(button);
+        }
+        Tool("Attach to process",Properties.Resources.B16x16_Magnifier,async () => { try { await BrowseProcess(); } catch (Exception ex) { Program.Logger.Log(ex); } });
+        Tool("New class",Properties.Resources.B16x16_Class_Type, () => LinkedWindowFeatures.CreateDefaultClass());
+        foreach (var t in NodeTypesBuilder.Types)
+        {
+            var node=BaseNode.CreateInstanceFromType(t,false);
+            node.GetUserInterfaceInfo(out var label,out var image);
+            Tool(label,image,() => ReplaceSelectedNodesWithType(t));
+        }
+        memoryViewControl.ContextMenu = new ContextMenu { ItemsSource = new MenuItem[] {
+            Group("Change type", NodeTypesBuilder.Types.Select(t => Item(t.Name.Replace("Node",""), () => ReplaceSelectedNodesWithType(t))).ToArray()),
+            Item("Add bytes…", () => AskAddOrInsertBytes("Add bytes", AddBytesToClass)),
+            Item("Insert bytes…", () => AskAddOrInsertBytes("Insert bytes", InsertBytesInClass)),
+            Item("Rename", EditSelectedNodeName), Item("Copy", CopySelectedNodesToClipboard), Item("Paste", PasteNodeFromClipboardToSelection),
+            Item("Remove", RemoveSelectedNodes), Item("Hide", HideSelectedNodes), Item("Unhide children", UnhideChildNodes),
+            Item("Unhide above", UnhideNodesAbove), Item("Unhide below", UnhideNodesBelow),
+            Item("Create class from selection",CreateClassFromSelection), Item("Dissect nodes",DissectSelection),
+            Item("Search for equal values",SearchForEqualValues), Item("Shrink class",ShrinkClass),
+            AsyncItem("Copy address",async () => { if (memoryViewControl.GetSelectedNodes().FirstOrDefault() is { } n) await Clipboard.SetTextAsync(n.Address.ToString("X")); }),
+            Item("Generate code for class",() => { if (CurrentClassNode != null) ShowPartialCodeGeneratorForm(new[] { CurrentClassNode }); }),
+            Item("Find what writes here", () => FindWhatInteractsWithSelectedNode(true)), Item("Find what accesses here", () => FindWhatInteractsWithSelectedNode(false))
+        } };
+    }
+
+    private async Task Save(bool choosePath)
+    {
+        var path = currentProject.Path;
+        if (choosePath || string.IsNullOrEmpty(path)) path = await Dialogs.Save(this,"ReClass.NET project",ReClassNetFile.FileExtension);
+        if (path == null) return;
+        new ReClassNetFile(currentProject).Save(path, Program.Logger);
+        currentProject.Path = path;
+    }
+
+    private async Task BrowseProcess()
+    {
+        var browser = new ProcessBrowserForm(Program.Settings.LastProcess);
+        if (await browser.ShowDialog<ProcessInfo>(this) is { } info)
+        {
+            AttachToProcess(info);
+            if (browser.LoadSymbols && OperatingSystem.IsWindows()) LoadAllSymbolsForCurrentProcess();
+        }
+    }
+
+    private async void ChangeType(HotSpot spot)
+    {
+        if (spot.Type == HotSpotType.ChangeEnumType && spot.Node is EnumNode en)
+        {
+            if (await Dialogs.Choose(this,"Select enumeration",currentProject.Enums,e => e.Name) is { } value)
+            {
+                var previousSize=en.MemorySize; en.ChangeEnum(value);
+                if (en.MemorySize != previousSize) en.GetParentContainer()?.ChildHasChanged(en);
+            }
+        }
+        else if (spot.Type == HotSpotType.ChangeWrappedType && spot.Node is BaseWrapperNode wrapper)
+        {
+            if (await Dialogs.Choose(this,"Select node type",NodeTypesBuilder.Types,t => t.Name) is { } t)
+            {
+                var inner = BaseNode.CreateInstanceFromType(t);
+                if (wrapper.CanChangeInnerNodeTo(inner)) wrapper.ChangeInnerNode(inner);
+            }
+        }
+        else if (spot.Node is FunctionNode function)
+        {
+            var none=new ClassNode(false) { Name="(None)" };
+            if (await Dialogs.Choose(this,"Select class",currentProject.Classes.Prepend(none),c => c.Name) is { } chosen)
+                function.BelongsToClass=chosen==none ? null : chosen;
+        }
+        else if (await Dialogs.Choose(this,"Select class",currentProject.Classes,c => c.Name) is { } c)
+        {
+            if (spot.Node is BaseWrapperNode w && w.CanChangeInnerNodeTo(c) && (!w.GetRootWrapperNode().ShouldPerformCycleCheckForInnerNode() || IsCycleFree(w.GetParentClass(),c))) w.ChangeInnerNode(c);
+        }
+        memoryViewControl.InvalidateVisual();
+    }
 }

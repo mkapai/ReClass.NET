@@ -10,7 +10,7 @@ namespace ReClassNET.Plugins
 	{
 		public MainForm MainWindow { get; }
 
-		public ResourceManager Resources => Properties.Resources.ResourceManager;
+		public System.Func<string, Avalonia.Media.Imaging.Bitmap> Resources => Properties.Resources.GetImage;
 
 		public RemoteProcess Process { get; }
 

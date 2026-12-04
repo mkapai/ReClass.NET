@@ -10,7 +10,7 @@ namespace ReClassNET.Controls
 	{
 		public Settings Settings { get; set; }
 
-		public Graphics Graphics { get; set; }
+		public Avalonia.Media.DrawingContext Graphics { get; set; }
 		public FontEx Font { get; set; }
 		public IconProvider IconProvider { get; set; }
 

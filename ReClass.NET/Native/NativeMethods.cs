@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Diagnostics.Contracts;
-using System.Drawing;
+using System.Runtime.InteropServices;
+using Icon = Avalonia.Media.Imaging.Bitmap;
 
 namespace ReClassNET.Native
 {
@@ -20,54 +21,13 @@ namespace ReClassNET.Native
 			}
 		}
 
-		private static bool? isUnix;
-		public static bool IsUnix()
-		{
-			if (isUnix.HasValue)
-			{
-				return isUnix.Value;
-			}
+		public static bool IsUnix() => !OperatingSystem.IsWindows();
 
-			var p = GetPlatformId();
+		public static IntPtr LoadLibrary(string name) => NativeLibrary.TryLoad(name, out var handle) ? handle : IntPtr.Zero;
 
-			isUnix = (p == PlatformID.Unix) || (p == PlatformID.MacOSX) || ((int)p == 128);
+		public static IntPtr GetProcAddress(IntPtr handle, string name) => NativeLibrary.TryGetExport(handle, name, out var address) ? address : IntPtr.Zero;
 
-			return isUnix.Value;
-		}
-
-		private static PlatformID? plattformId;
-		public static PlatformID GetPlatformId()
-		{
-			if (plattformId.HasValue)
-			{
-				return plattformId.Value;
-			}
-
-			plattformId = Environment.OSVersion.Platform;
-
-			// TODO: Mono returns PlatformID.Unix on Mac OS X
-
-			return plattformId.Value;
-		}
-
-		public static IntPtr LoadLibrary(string name)
-		{
-			Contract.Requires(name != null);
-
-			return nativeMethods.LoadLibrary(name);
-		}
-
-		public static IntPtr GetProcAddress(IntPtr handle, string name)
-		{
-			Contract.Requires(name != null);
-
-			return nativeMethods.GetProcAddress(handle, name);
-		}
-
-		public static void FreeLibrary(IntPtr handle)
-		{
-			nativeMethods.FreeLibrary(handle);
-		}
+		public static void FreeLibrary(IntPtr handle) => NativeLibrary.Free(handle);
 
 		public static Icon GetIconForFile(string path)
 		{

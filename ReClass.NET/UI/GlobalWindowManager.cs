@@ -1,8 +1,8 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
-using System.Windows.Forms;
+using Form = Avalonia.Controls.Window;
 
 namespace ReClassNET.UI
 {
@@ -34,7 +34,7 @@ namespace ReClassNET.UI
 
 			windows.Add(form);
 
-			form.TopMost = Program.Settings.StayOnTop;
+			form.Topmost = Program.Settings.StayOnTop;
 
 			WindowAdded?.Invoke(null, new GlobalWindowManagerEventArgs(form));
 		}

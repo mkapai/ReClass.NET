@@ -1,117 +1,82 @@
-﻿using System;
+using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Windows.Forms;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Themes.Fluent;
 using ReClassNET;
 using ReClassNET.DataExchange.ReClass;
 using ReClassNET.Native;
 using ReClassNET.Util;
 
-namespace ReClassNET_Launcher
+namespace ReClassNET_Launcher;
+
+internal static class Program
 {
-	static class Program
-	{
-		[STAThread]
-		static void Main(string[] args)
-		{
-			var commandLineArgs = new CommandLineArgs(args);
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        var options = new CommandLineArgs(args);
+        if (options[Constants.CommandLineOptions.FileExtRegister] != null ||
+            options[Constants.CommandLineOptions.FileExtUnregister] != null)
+        {
+            if (!OperatingSystem.IsWindows()) return 1;
 
-			// Register the files with the launcher.
-			if (commandLineArgs[Constants.CommandLineOptions.FileExtRegister] != null)
-			{
-				NativeMethods.RegisterExtension(ReClassNetFile.FileExtension, ReClassNetFile.FileExtensionId, PathUtil.ExecutablePath, Constants.ApplicationName);
+            if (options[Constants.CommandLineOptions.FileExtRegister] != null)
+                return WindowsFileAssociation.RegisterExtension(ReClassNetFile.FileExtension, ReClassNetFile.FileExtensionId,
+                    Environment.ProcessPath, Constants.ApplicationName) ? 0 : 1;
 
-				return;
-			}
-			if (commandLineArgs[Constants.CommandLineOptions.FileExtUnregister] != null)
-			{
-				NativeMethods.UnregisterExtension(ReClassNetFile.FileExtension, ReClassNetFile.FileExtensionId);
+            WindowsFileAssociation.UnregisterExtension(ReClassNetFile.FileExtension, ReClassNetFile.FileExtensionId);
+            return 0;
+        }
 
-				return;
-			}
+        var executable = OperatingSystem.IsWindows() ? "ReClass.NET.exe" : "ReClass.NET";
+        var path = Path.Combine(AppContext.BaseDirectory, "x64", executable);
+        try
+        {
+            var start = new ProcessStartInfo(path) { UseShellExecute = false };
+            foreach (var arg in args) start.ArgumentList.Add(arg);
+            using var editor = Process.Start(start);
+            return 0;
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException)
+        {
+            LauncherError.Message = $"Could not start {path}{Environment.NewLine}{ex.Message}";
+            Console.Error.WriteLine(LauncherError.Message);
+            AppBuilder.Configure<LauncherError>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+            return 1;
+        }
+    }
+}
 
-			var is64Bit = IntPtr.Size == 8;
+internal sealed class LauncherError : Application
+{
+    internal static string Message { get; set; }
+    public override void Initialize() => Styles.Add(new FluentTheme());
 
-			// If there is a file in the commandline, read the platform.
-			if (commandLineArgs.FileName != null)
-			{
-				try
-				{
-					is64Bit = ReClassNetFile.ReadPlatform(commandLineArgs.FileName) == "x64";
-				}
-				catch (Exception)
-				{
-					
-				}
-			}
-
-			// And finally start the real ReClass.NET.
-			var applicationPath = Path.Combine(PathUtil.ExecutableFolderPath, is64Bit ? "x64" : "x86", Constants.ApplicationExecutableName);
-
-			try
-			{
-				var processStartInfo = new ProcessStartInfo
-				{
-					FileName = applicationPath,
-					UseShellExecute = true,
-					WindowStyle = ProcessWindowStyle.Normal
-				};
-				var arguments = GetCommandLineWithoutExecutablePath();
-				if (arguments != null)
-				{
-					processStartInfo.Arguments = arguments;
-				}
-
-				Process.Start(processStartInfo);
-			}
-			catch (Exception)
-			{
-				MessageBox.Show($"Could not start '{applicationPath}'.", Constants.ApplicationName, MessageBoxButtons.OK, MessageBoxIcon.Error);
-			}
-		}
-
-		/// <summary>Gets command line without the executable path.</summary>
-		/// <returns>If empty <c>null</c> else the command line parameters.</returns>
-		private static string GetCommandLineWithoutExecutablePath()
-		{
-			var commandLine = Environment.CommandLine;
-
-			if (string.IsNullOrEmpty(commandLine))
-			{
-				return null;
-			}
-
-			var arguments = string.Empty;
-			int argIndex;
-
-			if (commandLine[0] == '"')
-			{
-				var secondDoublequoteIndex = -1;
-				for (var i = 1; i < commandLine.Length; ++i)
-				{
-					if (commandLine[i] == '\\')
-					{
-						++i;
-						continue;
-					}
-					if (commandLine[i] == '"')
-					{
-						secondDoublequoteIndex = i + 1;
-						break;
-					}
-				}
-				argIndex = secondDoublequoteIndex;
-			}
-			else
-			{
-				argIndex = commandLine.IndexOf(" ", StringComparison.Ordinal);
-			}
-			if (argIndex != -1)
-			{
-				arguments = commandLine.Substring(argIndex + 1);
-			}
-
-			return arguments == string.Empty ? null : arguments;
-		}
-	}
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            var close = new Button { Content = "Close", HorizontalAlignment = HorizontalAlignment.Right, IsDefault = true };
+            var window = new Window
+            {
+                Title = Constants.ApplicationName,
+                Width = 480,
+                SizeToContent = SizeToContent.Height,
+                Content = new StackPanel
+                {
+                    Margin = new Thickness(20), Spacing = 16,
+                    Children = { new TextBlock { Text = Message, TextWrapping = TextWrapping.Wrap }, close }
+                }
+            };
+            close.Click += (_, _) => window.Close();
+            desktop.MainWindow = window;
+        }
+        base.OnFrameworkInitializationCompleted();
+    }
 }

@@ -1,7 +1,8 @@
 using System;
 using System.Diagnostics.Contracts;
 using System.Linq;
-using System.Windows.Forms;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using ReClassNET.Debugger;
 using ReClassNET.Forms;
 using ReClassNET.MemoryScanner;
@@ -56,11 +57,11 @@ namespace ReClassNET.UI
 			classNode.AddressFormula = address.ToString("X");
 		}
 
-		public static void FindWhatInteractsWithAddress(IntPtr address, int size, bool writeOnly)
+		public static async void FindWhatInteractsWithAddress(IntPtr address, int size, bool writeOnly)
 		{
 			var debugger = Program.RemoteProcess.Debugger;
 
-			if (!debugger.AskUserAndAttachDebugger())
+			if (!await debugger.AskUserAndAttachDebugger())
 			{
 				return;
 			}
@@ -75,14 +76,14 @@ namespace ReClassNET.UI
 			}
 		}
 
-		public static void StartMemoryScan(IScanComparer comparer)
+		public static async void StartMemoryScan(IScanComparer comparer)
 		{
 			Contract.Requires(comparer != null);
 
-			var sf = GlobalWindowManager.Windows.OfType<ScannerForm>().FirstOrDefault();
+			var sf = ((IClassicDesktopStyleApplicationLifetime)Avalonia.Application.Current.ApplicationLifetime).Windows.OfType<ScannerForm>().FirstOrDefault();
 			if (sf != null)
 			{
-				if (MessageBox.Show("Open a new scanner window?", Constants.ApplicationName, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+				if (await Dialogs.Confirm(Program.MainForm, "Open a new scanner window?"))
 				{
 					sf = null;
 				}

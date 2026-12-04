@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using ReClassNET.Extensions;
 
@@ -10,7 +10,7 @@ namespace ReClassNET.Util
 
 		public int Compare(IntPtr x, IntPtr y)
 		{
-			return x.CompareTo(y);
+			return ((nuint)x).CompareTo((nuint)y);
 		}
 	}
 }

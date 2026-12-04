@@ -1,4 +1,5 @@
 using System.Drawing;
+using Image = Avalonia.Media.IImage;
 using ReClassNET.Controls;
 using ReClassNET.Memory;
 using ReClassNET.UI;

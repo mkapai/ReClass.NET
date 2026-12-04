@@ -1,4 +1,4 @@
-﻿namespace ReClassNET
+namespace ReClassNET
 {
 	public class Constants
 	{
@@ -8,7 +8,7 @@
 
 		public const string ApplicationVersion = "1.2";
 
-		public const string LauncherExecutableName = ApplicationName + "_Launcher.exe";
+		public static string LauncherExecutableName => ApplicationName + (System.OperatingSystem.IsWindows() ? "_Launcher.exe" : "_Launcher");
 
 		public const string Author = "KN4CK3R";
 

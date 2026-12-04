@@ -3,6 +3,7 @@ using System.CodeDom.Compiler;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Drawing;
+using Image = Avalonia.Media.IImage;
 using System.IO;
 using System.Linq;
 using System.Text;

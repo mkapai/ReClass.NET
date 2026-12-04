@@ -14,7 +14,7 @@ namespace ReClassNET.Plugins
 		MainForm MainWindow { get; }
 
 		/// <summary>Gets the resources of ReClass.NET.</summary>
-		ResourceManager Resources { get; }
+		System.Func<string, Avalonia.Media.Imaging.Bitmap> Resources { get; }
 
 		/// <summary>Gets the process ReClass.NET is attached to.</summary>
 		RemoteProcess Process { get; }
@@ -59,7 +59,7 @@ namespace ReClassNET.Plugins
 			}
 		}
 
-		public ResourceManager Resources
+		public System.Func<string, Avalonia.Media.Imaging.Bitmap> Resources
 		{
 			get
 			{

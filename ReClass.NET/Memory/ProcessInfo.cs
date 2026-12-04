@@ -1,6 +1,6 @@
-﻿using System;
+using System;
 using System.Diagnostics.Contracts;
-using System.Drawing;
+using Image = Avalonia.Media.IImage;
 using ReClassNET.Native;
 
 namespace ReClassNET.Memory
@@ -22,11 +22,7 @@ namespace ReClassNET.Memory
 			Id = id;
 			Name = name;
 			Path = path;
-			icon = new Lazy<Image>(() =>
-			{
-				using var i = NativeMethods.GetIconForFile(Path);
-				return i?.ToBitmap();
-			});
+			icon = new Lazy<Image>(() => NativeMethods.GetIconForFile(Path));
 		}
 	}
 }

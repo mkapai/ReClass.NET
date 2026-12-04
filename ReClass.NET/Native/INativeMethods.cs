@@ -1,18 +1,12 @@
-﻿using System;
+using System;
 using System.Diagnostics.Contracts;
-using System.Drawing;
+using Icon = Avalonia.Media.Imaging.Bitmap;
 
 namespace ReClassNET.Native
 {
 	[ContractClass(typeof(NativeMethodsContract))]
 	internal interface INativeMethods
 	{
-		IntPtr LoadLibrary(string fileName);
-
-		IntPtr GetProcAddress(IntPtr handle, string name);
-
-		void FreeLibrary(IntPtr handle);
-
 		Icon GetIconForFile(string path);
 
 		void EnableDebugPrivileges();
@@ -29,25 +23,6 @@ namespace ReClassNET.Native
 	[ContractClassFor(typeof(INativeMethods))]
 	internal abstract class NativeMethodsContract : INativeMethods
 	{
-		public IntPtr LoadLibrary(string fileName)
-		{
-			Contract.Requires(fileName != null);
-
-			throw new NotImplementedException();
-		}
-
-		public IntPtr GetProcAddress(IntPtr handle, string name)
-		{
-			Contract.Requires(name != null);
-
-			throw new NotImplementedException();
-		}
-
-		public void FreeLibrary(IntPtr handle)
-		{
-			throw new NotImplementedException();
-		}
-
 		public Icon GetIconForFile(string path)
 		{
 			Contract.Requires(path != null);

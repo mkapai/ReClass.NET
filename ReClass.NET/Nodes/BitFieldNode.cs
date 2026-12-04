@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics.Contracts;
 using System.Drawing;
+using Image = Avalonia.Media.IImage;
 using ReClassNET.Controls;
 using ReClassNET.Extensions;
 using ReClassNET.Memory;
@@ -160,15 +161,12 @@ namespace ReClassNET.Nodes
 			{
 				y += context.Font.Height;
 
-				var format = new StringFormat(StringFormatFlags.DirectionVertical);
-
-				using (var brush = new SolidBrush(context.Settings.ValueColor))
 				{
 					var maxCharCount = bits + (bits / 4 - 1) - 1;
 
 					for (int bitCount = 0, padding = 0; bitCount < bits; bitCount += 4, padding += 5)
 					{
-						context.Graphics.DrawString(bitCount.ToString(), context.Font.Font, brush, tx + (maxCharCount - padding) * context.Font.Width, y, format);
+						context.Graphics.DrawStringEx(bitCount.ToString(), context.Font.Font, context.Settings.ValueColor, tx + (maxCharCount - padding) * context.Font.Width, y);
 					}
 				}
 

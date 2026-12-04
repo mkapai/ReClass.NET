@@ -1,107 +1,32 @@
 using System;
-using System.Collections.Generic;
-using System.Diagnostics.Contracts;
 using System.Linq;
-using System.Windows.Forms;
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using ReClassNET.Project;
-using ReClassNET.UI;
 
-namespace ReClassNET.Forms
+namespace ReClassNET.Forms;
+
+public sealed class EnumListForm : Window
 {
-	public partial class EnumListForm : IconForm
-	{
-		private readonly ReClassNetProject project;
-
-		public EnumDescription SelectedItem => itemListBox.SelectedItem as EnumDescription;
-
-		public EnumListForm(ReClassNetProject project)
-		{
-			Contract.Requires(project != null);
-
-			this.project = project;
-
-			InitializeComponent();
-
-			ShowFilteredEnums();
-		}
-
-		protected override void OnLoad(EventArgs e)
-		{
-			base.OnLoad(e);
-
-			GlobalWindowManager.AddWindow(this);
-		}
-
-		protected override void OnFormClosed(FormClosedEventArgs e)
-		{
-			base.OnFormClosed(e);
-
-			GlobalWindowManager.RemoveWindow(this);
-		}
-
-		private void filterNameTextBox_TextChanged(object sender, EventArgs e)
-		{
-			ShowFilteredEnums();
-		}
-
-		private void itemListBox_SelectedIndexChanged(object sender, EventArgs e)
-		{
-			editEnumIconButton.Enabled = removeEnumIconButton.Enabled = SelectedItem != null;
-		}
-
-		private void editEnumIconButton_Click(object sender, EventArgs e)
-		{
-			var @enum = SelectedItem;
-			if (@enum == null)
-			{
-				return;
-			}
-
-			using var eef = new EnumEditorForm(@enum);
-
-			eef.ShowDialog();
-		}
-
-		private void addEnumIconButton_Click(object sender, EventArgs e)
-		{
-			var @enum = new EnumDescription
-			{
-				Name = "Enum"
-			};
-
-			using var eef = new EnumEditorForm(@enum);
-
-			if (eef.ShowDialog() == DialogResult.OK)
-			{
-				project.AddEnum(@enum);
-
-				ShowFilteredEnums();
-			}
-		}
-
-		private void removeEnumIconButton_Click(object sender, EventArgs e)
-		{
-			var @enum = SelectedItem;
-			if (@enum == null)
-			{
-				return;
-			}
-
-			project.RemoveEnum(@enum);
-
-			ShowFilteredEnums();
-		}
-
-		private void ShowFilteredEnums()
-		{
-			IEnumerable<EnumDescription> enums = project.Enums;
-
-			if (!string.IsNullOrEmpty(filterNameTextBox.Text))
-			{
-				enums = enums.Where(c => c.Name.IndexOf(filterNameTextBox.Text, StringComparison.OrdinalIgnoreCase) >= 0);
-			}
-
-			itemListBox.DataSource = enums.ToList();
-		}
-	}
+    public EnumListForm(ReClassNetProject project)
+    {
+        Title = "Enumerations"; Width = 540; Height = 410; Icon = Dialogs.AppIcon;
+        var list = new ListBox { ItemTemplate = new FuncDataTemplate<EnumDescription>((e,_) => new TextBlock { Text = e.Name }) };
+        void Refresh() => list.ItemsSource = project.Enums.ToList();
+        async void Edit(bool create)
+        {
+            var item = create ? EnumDescription.Default : list.SelectedItem as EnumDescription;
+            if (item == null) return;
+            if (await new EnumEditorForm(item).ShowDialog<bool>(this) && create) project.AddEnum(item);
+            Refresh();
+        }
+        list.DoubleTapped += (_, _) => Edit(false);
+        Content = Dialogs.Panel(list,bottom: Dialogs.Row(Dialogs.Button("New",() => Edit(true)),Dialogs.Button("Edit",() => Edit(false)),
+            Dialogs.Button("Remove",() =>
+            {
+                try { if (list.SelectedItem is EnumDescription e) project.RemoveEnum(e); Refresh(); }
+                catch (Exception ex) { Program.Logger.Log(ex); }
+            })));
+        Refresh();
+    }
 }

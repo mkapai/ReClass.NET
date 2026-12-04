@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.Contracts;
 using System.Drawing;
+using Image = Avalonia.Media.IImage;
 using ReClassNET.Controls;
 using ReClassNET.Extensions;
 using ReClassNET.UI;
@@ -324,10 +325,6 @@ namespace ReClassNET.Nodes
 				}
 
 				context.Graphics.DrawStringEx(text, context.Font.Font, color, x, y);
-				/*using (var brush = new SolidBrush(color))
-				{
-					context.Graphics.DrawString(text, context.Font.Font, brush, x, y);
-				}*/
 			}
 
 			return x + width;
@@ -374,7 +371,7 @@ namespace ReClassNET.Nodes
 
 			if (IsSelected)
 			{
-				using var brush = new SolidBrush(context.Settings.SelectedColor);
+				var brush = context.Settings.SelectedColor;
 
 				context.Graphics.FillRectangle(brush, 0, y, context.ClientArea.Right, height);
 			}
@@ -408,7 +405,7 @@ namespace ReClassNET.Nodes
 				return x + size;
 			}
 
-			context.Graphics.DrawImage(icon, x + 2, y, size, size);
+			context.Graphics.DrawImage(icon, new Avalonia.Rect(x + 2, y, size, size));
 
 			if (id != HotSpot.NoneId)
 			{
@@ -502,10 +499,7 @@ namespace ReClassNET.Nodes
 			Contract.Requires(context != null);
 			Contract.Requires(context.Graphics != null);
 
-			using (var brush = new SolidBrush(IsSelected ? context.Settings.SelectedColor : context.Settings.HiddenColor))
-			{
-				context.Graphics.FillRectangle(brush, 0, y, context.ClientArea.Right, 1);
-			}
+			context.Graphics.FillRectangle(IsSelected ? context.Settings.SelectedColor : context.Settings.HiddenColor, 0, y, context.ClientArea.Right, 1);
 
 			return new Size(0, HiddenHeight);
 		}

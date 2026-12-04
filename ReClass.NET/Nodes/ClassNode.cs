@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics.Contracts;
 using System.Drawing;
+using Image = Avalonia.Media.IImage;
 using System.Linq;
 using ReClassNET.Controls;
 using ReClassNET.UI;

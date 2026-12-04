@@ -2,48 +2,11 @@
 #include <string>
 #include <sstream>
 #include <fstream>
-#include <experimental/filesystem>
+#include <filesystem>
 
 #include "NativeCore.hpp"
 
-namespace fs = std::experimental::filesystem;
-
-// std::filesystem library doesn't work @Ubuntu 16.10, read_symlink() always fails.
-#define USE_CUSTOM_READ_SYMLINK
-
-#ifdef USE_CUSTOM_READ_SYMLINK
-#include <unistd.h>
-
-fs::path my_read_symlink(const fs::path& p, std::error_code& ec)
-{
-	fs::path symlink_path;
-
-	std::string temp(64, '\0');
-	for (;; temp.resize(temp.size() * 2))
-	{
-		ssize_t result;
-		if ((result = ::readlink(p.c_str(), /*temp.data()*/ &temp[0], temp.size())) == -1)
-		{
-			ec.assign(errno, std::system_category());
-			break;
-		}
-		else
-		{
-			if (result != static_cast<ssize_t>(temp.size()))
-			{
-				symlink_path = fs::path(std::string(temp.begin(), temp.begin() + result));
-
-				ec.clear();
-
-				break;
-			}
-		}
-	}
-
-	return symlink_path;
-}
-
-#endif
+namespace fs = std::filesystem;
 
 enum class Platform
 {
@@ -99,16 +62,10 @@ extern "C" void RC_CallConv EnumerateProcesses(EnumerateProcessCallback callback
 				if (is_number(name))
 				{
 					auto exeSymLink = processPath / "exe";
-					if (fs::is_symlink(fs::symlink_status(exeSymLink)))
+					std::error_code ec;
+					if (fs::is_symlink(fs::symlink_status(exeSymLink, ec)))
 					{
-						std::error_code ec;
-						auto linkPath = 
-#ifdef USE_CUSTOM_READ_SYMLINK
-							my_read_symlink
-#else
-							read_symlink
-#endif
-							(exeSymLink, ec).string();
+						auto linkPath = fs::read_symlink(exeSymLink, ec).string();
 						if (!ec)
 						{
 							auto auxvPath = processPath / "auxv";

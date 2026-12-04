@@ -1,3 +1,4 @@
+using System.Text;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -6,13 +7,15 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
+using Avalonia.Controls;
 using ReClassNET.CodeGenerator;
 using ReClassNET.Controls;
 using ReClassNET.DataExchange.ReClass;
 using ReClassNET.Extensions;
 using ReClassNET.Logger;
 using ReClassNET.Memory;
+using ReClassNET.MemoryScanner;
+using ReClassNET.MemoryScanner.Comparer;
 using ReClassNET.Nodes;
 using ReClassNET.Project;
 using ReClassNET.UI;
@@ -49,7 +52,7 @@ namespace ReClassNET.Forms
 			var info = Program.CoreFunctions.EnumerateProcesses().FirstOrDefault(p => string.Equals(p.Name, processName, StringComparison.OrdinalIgnoreCase));
 			if (info == null)
 			{
-				MessageBox.Show($"Process '{processName}' could not be found.", Constants.ApplicationName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+				Program.Logger.Log(LogLevel.Error, $"Process '{processName}' could not be found.");
 
 				Program.Settings.LastProcess = string.Empty;
 			}
@@ -102,10 +105,12 @@ namespace ReClassNET.Forms
 			currentProject.ClassRemoved += c =>
 			{
 				projectView.RemoveClass(c);
+				if (CurrentClassNode == c) CurrentClassNode = currentProject.Classes.FirstOrDefault();
 				c.NodesChanged -= UpdateClassNodes;
 				c.NameChanged -= UpdateClassNodes;
 			};
 			currentProject.EnumAdded += e => { projectView.AddEnum(e); };
+			currentProject.EnumRemoved += e => { projectView.RemoveEnum(e); };
 
 			ClassNode.ClassCreated += currentProject.AddClass;
 
@@ -118,26 +123,11 @@ namespace ReClassNET.Forms
 		/// <summary>Opens the <see cref="InputBytesForm"/> and calls <paramref name="callback"/> with the result.</summary>
 		/// <param name="title">The title of the input form.</param>
 		/// <param name="callback">The function to call afterwards.</param>
-		private void AskAddOrInsertBytes(string title, Action<int> callback)
+		private async void AskAddOrInsertBytes(string title, Action<int> callback)
 		{
-			Contract.Requires(title != null);
-			Contract.Requires(callback != null);
-
-			var classNode = CurrentClassNode;
-			if (classNode == null)
-			{
-				return;
-			}
-
-			using var ib = new InputBytesForm(classNode.MemorySize)
-			{
-				Text = title
-			};
-
-			if (ib.ShowDialog() == DialogResult.OK)
-			{
-				callback(ib.Bytes);
-			}
+			var input = await Dialogs.Prompt(this, title + " (bytes)", "8");
+			if (input == null) return;
+			if (int.TryParse(input, out var bytes) && bytes > 0) callback(bytes);
 		}
 
 		/// <summary>
@@ -156,7 +146,7 @@ namespace ReClassNET.Forms
 
 			(node as BaseContainerNode ?? node.GetParentContainer())?.AddBytes(bytes);
 
-			Invalidate();
+			memoryViewControl.InvalidateVisual();
 		}
 
 		/// <summary>
@@ -175,7 +165,7 @@ namespace ReClassNET.Forms
 
 			(node as BaseContainerNode ?? node.GetParentContainer())?.InsertBytes(node, bytes);
 
-			Invalidate();
+			memoryViewControl.InvalidateVisual();
 		}
 
 		/// <summary>
@@ -188,24 +178,8 @@ namespace ReClassNET.Forms
 
 		/// <summary>Shows an <see cref="OpenFileDialog"/> with all valid file extensions.</summary>
 		/// <returns>The path to the selected file or null if no file was selected.</returns>
-		public static string ShowOpenProjectFileDialog()
-		{
-			using var ofd = new OpenFileDialog
-			{
-				CheckFileExists = true,
-				Filter = $"All ReClass Types |*{ReClassNetFile.FileExtension};*{ReClassFile.FileExtension};*{ReClassQtFile.FileExtension}"
-				         + $"|{ReClassNetFile.FormatName} (*{ReClassNetFile.FileExtension})|*{ReClassNetFile.FileExtension}"
-				         + $"|{ReClassFile.FormatName} (*{ReClassFile.FileExtension})|*{ReClassFile.FileExtension}"
-				         + $"|{ReClassQtFile.FormatName} (*{ReClassQtFile.FileExtension})|*{ReClassQtFile.FileExtension}"
-			};
-
-			if (ofd.ShowDialog() == DialogResult.OK)
-			{
-				return ofd.FileName;
-			}
-
-			return null;
-		}
+		public static Task<string> ShowOpenProjectFileDialog() =>
+			Dialogs.Open(Program.MainForm, "ReClass projects", "*.rcnet", "*.reclass", "*.reclassqt");
 
 		/// <summary>Loads the file as a new project.</summary>
 		/// <param name="path">Full pathname of the file.</param>
@@ -262,14 +236,14 @@ namespace ReClassNET.Forms
 				return;
 			}
 
-			infoToolStripStatusLabel.Visible = true;
+			status.IsVisible = true;
 
 			var index = 0;
 
 			var progress = new Progress<Tuple<Module, IReadOnlyList<Module>>>(
 				report =>
 				{
-					infoToolStripStatusLabel.Text = $"[{++index}/{report.Item2.Count}] Loading symbols for module: {report.Item1.Name}";
+					status.Text = $"[{++index}/{report.Item2.Count}] Loading symbols for module: {report.Item1.Name}";
 				}
 			);
 
@@ -277,7 +251,7 @@ namespace ReClassNET.Forms
 
 			loadSymbolsTask = Program.RemoteProcess
 				.LoadAllSymbolsAsync(progress, loadSymbolsTaskToken.Token)
-				.ContinueWith(_ => infoToolStripStatusLabel.Visible = false, TaskScheduler.FromCurrentSynchronizationContext());
+				.ContinueWith(_ => status.IsVisible = false, TaskScheduler.FromCurrentSynchronizationContext());
 		}
 
 		public void ReplaceSelectedNodesWithType(Type type)
@@ -354,18 +328,18 @@ namespace ReClassNET.Forms
 			LinkedWindowFeatures.FindWhatInteractsWithAddress(selectedNode.Address, selectedNode.Node.MemorySize, writeOnly);
 		}
 
-		private void CopySelectedNodesToClipboard()
+		private async void CopySelectedNodesToClipboard()
 		{
 			var selectedNodes = memoryViewControl.GetSelectedNodes();
 			if (selectedNodes.Count > 0)
 			{
-				ReClassClipboard.Copy(selectedNodes.Select(h => h.Node), Program.Logger);
+				await ReClassClipboard.Copy(selectedNodes.Select(h => h.Node), Program.Logger);
 			}
 		}
 
-		private void PasteNodeFromClipboardToSelection()
+		private async void PasteNodeFromClipboardToSelection()
 		{
-			var (classNodes, nodes) = ReClassClipboard.Paste(CurrentProject, Program.Logger);
+			var (classNodes, nodes) = await ReClassClipboard.Paste(CurrentProject, Program.Logger);
 			foreach (var pastedClassNode in classNodes)
 			{
 				if (!CurrentProject.ContainsClass(pastedClassNode.Uuid))
@@ -549,12 +523,147 @@ namespace ReClassNET.Forms
 		{
 			if (ClassUtil.IsCyclicIfClassIsAccessibleFromParent(parent, node, CurrentProject.Classes))
 			{
-				MessageBox.Show("Invalid operation because this would create a class cycle.", "Cycle Detected", MessageBoxButtons.OK, MessageBoxIcon.Error);
+				Program.Logger.Log(LogLevel.Error, "Invalid operation because this would create a class cycle.");
 
 				return false;
 			}
 
 			return true;
 		}
+		private void CreateClassFromSelection()
+		{
+			var selectedNodes = memoryViewControl.GetSelectedNodes();
+
+			if (selectedNodes.Count > 0 && !(selectedNodes[0].Node is ClassNode))
+			{
+				if (selectedNodes[0].Node.GetParentContainer() is ClassNode parentNode)
+				{
+					var newClassNode = ClassNode.Create();
+					selectedNodes.Select(h => h.Node).ForEach(newClassNode.AddNode);
+
+					var classInstanceNode = new ClassInstanceNode();
+					classInstanceNode.ChangeInnerNode(newClassNode);
+
+					parentNode.InsertNode(selectedNodes[0].Node, classInstanceNode);
+
+					selectedNodes.Select(h => h.Node).ForEach(c => parentNode.RemoveNode(c));
+
+					ClearSelection();
+				}
+			}
+		}
+
+		private void DissectSelection()
+		{
+			var hexNodes = memoryViewControl.GetSelectedNodes().Where(h => h.Node is BaseHexNode).ToList();
+			if (!hexNodes.Any())
+			{
+				return;
+			}
+
+			foreach (var g in hexNodes.GroupBy(n => n.Node.GetParentContainer()))
+			{
+				NodeDissector.DissectNodes(g.Select(h => (BaseHexNode)h.Node), Program.RemoteProcess, g.First().Memory);
+			}
+
+			ClearSelection();
+		}
+
+		private void SearchForEqualValues()
+		{
+			var selectedNode = memoryViewControl.GetSelectedNodes().FirstOrDefault();
+			if (selectedNode == null)
+			{
+				return;
+			}
+
+			var bitConverter = Program.RemoteProcess.BitConverter;
+
+			IScanComparer comparer;
+			switch (selectedNode.Node)
+			{
+				case BaseHexNode node:
+					comparer = new ArrayOfBytesMemoryComparer(node.ReadValueFromMemory(selectedNode.Memory));
+					break;
+				case FloatNode node:
+					comparer = new FloatMemoryComparer(ScanCompareType.Equal, ScanRoundMode.Normal, 2, node.ReadValueFromMemory(selectedNode.Memory), 0.0f, bitConverter);
+					break;
+				case DoubleNode node:
+					comparer = new DoubleMemoryComparer(ScanCompareType.Equal, ScanRoundMode.Normal, 2, node.ReadValueFromMemory(selectedNode.Memory), 0.0, bitConverter);
+					break;
+				case Int8Node node:
+					comparer = new ByteMemoryComparer(ScanCompareType.Equal, (byte)node.ReadValueFromMemory(selectedNode.Memory), 0);
+					break;
+				case UInt8Node node:
+					comparer = new ByteMemoryComparer(ScanCompareType.Equal, node.ReadValueFromMemory(selectedNode.Memory), 0);
+					break;
+				case Int16Node node:
+					comparer = new ShortMemoryComparer(ScanCompareType.Equal, node.ReadValueFromMemory(selectedNode.Memory), 0, bitConverter);
+					break;
+				case UInt16Node node:
+					comparer = new ShortMemoryComparer(ScanCompareType.Equal, (short)node.ReadValueFromMemory(selectedNode.Memory), 0, bitConverter);
+					break;
+				case Int32Node node:
+					comparer = new IntegerMemoryComparer(ScanCompareType.Equal, node.ReadValueFromMemory(selectedNode.Memory), 0, bitConverter);
+					break;
+				case UInt32Node node:
+					comparer = new IntegerMemoryComparer(ScanCompareType.Equal, (int)node.ReadValueFromMemory(selectedNode.Memory), 0, bitConverter);
+					break;
+				case Int64Node node:
+					comparer = new LongMemoryComparer(ScanCompareType.Equal, node.ReadValueFromMemory(selectedNode.Memory), 0L, bitConverter);
+					break;
+				case UInt64Node node:
+					comparer = new LongMemoryComparer(ScanCompareType.Equal, (long)node.ReadValueFromMemory(selectedNode.Memory), 0L, bitConverter);
+					break;
+				case NIntNode node:
+				{
+					var value = node.ReadValueFromMemory(selectedNode.Memory);
+#if RECLASSNET64
+					comparer = new LongMemoryComparer(ScanCompareType.Equal, value.ToInt64(), 0L, bitConverter);
+#else
+					comparer = new IntegerMemoryComparer(ScanCompareType.Equal, value.ToInt32(), 0, bitConverter);
+#endif
+					break;
+				}
+				case NUIntNode node:
+				{
+					var value = node.ReadValueFromMemory(selectedNode.Memory);
+#if RECLASSNET64
+					comparer = new LongMemoryComparer(ScanCompareType.Equal, (long)value.ToUInt64(), 0L, bitConverter);
+#else
+					comparer = new IntegerMemoryComparer(ScanCompareType.Equal, (int)value.ToUInt32(), 0, bitConverter);
+#endif
+					break;
+				}
+				case Utf8TextNode node:
+					comparer = new StringMemoryComparer(node.ReadValueFromMemory(selectedNode.Memory), Encoding.UTF8, true);
+					break;
+				case Utf16TextNode node:
+					comparer = new StringMemoryComparer(node.ReadValueFromMemory(selectedNode.Memory), Encoding.Unicode, true);
+					break;
+				case Utf32TextNode node:
+					comparer = new StringMemoryComparer(node.ReadValueFromMemory(selectedNode.Memory), Encoding.UTF32, true);
+					break;
+				default:
+					return;
+			}
+
+			LinkedWindowFeatures.StartMemoryScan(comparer);
+		}
+
+		private void ShrinkClass()
+		{
+			var node = memoryViewControl.GetSelectedNodes().Select(s => s.Node).FirstOrDefault();
+			if (!(node is ClassNode classNode))
+			{
+				return;
+			}
+
+			foreach (var nodeToDelete in classNode.Nodes.Reverse().TakeWhile(n => n is BaseHexNode))
+			{
+				classNode.RemoveNode(nodeToDelete);
+			}
+		}
+
 	}
 }

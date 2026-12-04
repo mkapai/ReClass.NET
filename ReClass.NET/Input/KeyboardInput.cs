@@ -1,6 +1,6 @@
-﻿using System;
+using System;
 using System.Diagnostics.Contracts;
-using System.Windows.Forms;
+
 
 namespace ReClassNET.Input
 {

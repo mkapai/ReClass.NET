@@ -1,10 +1,7 @@
-﻿using System;
-using System.IO;
+using System;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
-using ReClassNET.Extensions;
+using ReClassNET.Input;
 using ReClassNET.Native;
-using ReClassNET.Util;
 
 namespace ReClassNET.Core
 {
@@ -47,14 +44,7 @@ namespace ReClassNET.Core
 		public static InternalCoreFunctions Create()
 		{
 			var libraryName = NativeMethods.IsUnix() ? CoreFunctionsModuleUnix : CoreFunctionsModuleWindows;
-			var libraryPath = Path.Combine(PathUtil.ExecutableFolderPath, libraryName);
-
-			var handle = NativeMethods.LoadLibrary(libraryPath);
-			if (handle.IsNull())
-			{
-				throw new FileNotFoundException($"Failed to load native core functions! Couldnt find at location {libraryPath}");
-			}
-
+			var handle = NativeLibrary.Load(libraryName, typeof(InternalCoreFunctions).Assembly, DllImportSearchPath.AssemblyDirectory);
 			return new InternalCoreFunctions(handle);
 		}
 

@@ -4,7 +4,6 @@ This is a port of ReClass to the .NET platform with lots of additional features.
 ![](https://abload.de/img/main4hsbj.jpg)
 
 ## Features
-- Support for x86 / x64
 - File import from ReClass 2007-2016 and ReClass QT
 - Memory Nodes
   - Arrays and Pointers to every other node types
@@ -37,7 +36,7 @@ This is a port of ReClass to the .NET platform with lots of additional features.
 - Class address calculator
 - Code Generator (C++ / C#)
 - Module / Section Dumper
-- Linux Support (tested on Ubuntu 18.04)
+- Avalonia desktop UI on .NET 10 for Windows x64 and Linux x64
 - Debugger with "Find out what writes/accesses this address" support
 - Plugin Support
   - Plugins can be written in different languages (example: C++, C++/CLI, C#)
@@ -59,7 +58,9 @@ To install a plugin just copy it in the "Plugins" folder.
 If you want to develop your own plugin just learn from the code of the [Sample Plugins](https://github.com/ReClassNET/ReClass.NET-SamplePlugin) and [Frostbite Plugin](https://github.com/ReClassNET/ReClass.NET-FrostbitePlugin) repositories. If you have developed a nice plugin, leave me a message and I will add it to the list above.
 
 ## Installation
-Just download the [latest version](https://github.com/ReClassNET/ReClass.NET/releases) and start the x86 / x64 version or let the launcher decide.
+Install the x64 .NET 10 Runtime. Run `ReClass.NET.exe` on Windows or `./ReClass.NET` on Linux. Each executable bundles the application, Avalonia and its native libraries and uses the installed .NET runtime. Linux needs a graphical session with X11 or XWayland and the system libraries required by Avalonia and .NET.
+
+Managed plugins which use the old WinForms UI or GDI+ icons need to be rebuilt against the .NET 10 host and Avalonia controls. Windows PDB symbols use the existing DIA backend on Windows.
 
 ## Tips
 - Lots of elements have a context menu. Just right-click it and see what you can do there.
@@ -67,30 +68,39 @@ Just download the [latest version](https://github.com/ReClassNET/ReClass.NET/rel
 - The memory address field of a class can contain a real formula not just a fixed address.  
   
   **\<Program.exe> + 0x123** will use the base address of Program.exe and add 0x123 to it.  
-  **[0x4012ABDE]** will read the integer (4 byte on x86 / 8 byte on x64) from the address 0x4012ABDE and use this value as class address.  
+  **[0x4012ABDE]** will read an 8-byte pointer from the address 0x4012ABDE and use this value as class address.
   **[\<Program.exe> + 0xDE] - AB** will use the base address of Program.exe, add 0xDE to it, read the value from this address and finally sub 0xAB from it.  
   **[\<Program.exe> + offset + [\<Program.exe> + offset2]]** Nested operations are supported too.  
   
   Valid operations are read ([..]), add (+), sub (-), mul (*) and div (/). Please note that all operations are integer calculations.
 
 ## Compiling
-If you want to compile ReClass.NET just fork the repository and open the ReClass.NET.sln file with Visual Studio 2019.
-Compile the project and copy the dependencies to the output folder.
+Install the .NET 10 SDK. On Windows install Visual Studio C++ desktop build tools with the v143 x86/x64 toolset and a Windows SDK. On Linux install GNU Make and a C++17 compiler. The editor build compiles the matching native core and copies it to the output.
 
-To compile the linux native core library, you need WSL [installed and configured](https://learn.microsoft.com/en-us/cpp/build/walkthrough-build-debug-wsl2). If you do not need linux support, simply unload the project in the Solution Explorer. If you want to build cross-platform (x86/x64) you have to install `g++-multilib` too.
-
-If you use the `Makefile` with `docker` or `podman` you have to build the needed image `gcc_multilib` from the following `Dockerfile` (`docker build -t gcc_multi .`):
-
+```sh
+dotnet build ReClass.NET.sln -c Release
+dotnet test ReClass.NET.sln -c Release
+dotnet run --project ReClass.NET -c Release
 ```
-FROM ubuntu:latest
 
-RUN apt-get update \
- && apt-get install --assume-yes --no-install-recommends --quiet \
-        make \
-        g++ \
-        g++-multilib \
- && apt-get clean all
+Publish the framework-dependent single executable on the target OS:
+
+```sh
+# Windows x64
+dotnet publish ReClass.NET -c Release -r win-x64 -o artifacts/win-x64
+
+# Linux x64
+dotnet publish ReClass.NET -c Release -r linux-x64 -o artifacts/linux-x64
 ```
+
+To cross-publish Linux x64 on Windows, build the ELF native library with Zig 0.14.1, then publish from PowerShell. A separately built library can also be supplied with `-p:NativeCorePath=<absolute-path>`.
+
+```powershell
+./NativeCore/BuildLinux.ps1 -Zig zig
+dotnet publish ReClass.NET -c Release -r linux-x64 -o artifacts/linux-x64
+```
+
+After transferring the Linux executable from Windows, run `chmod +x ReClass.NET` before launching it. The optional launcher expects the editor under `x64/` next to its executable.
 
 ## Videos
 

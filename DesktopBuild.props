@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <DefineConstants>$(DefineConstants);RECLASSNET64</DefineConstants>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType Condition="'$(Configuration)' == 'Release'">embedded</DebugType>
+  </PropertyGroup>
+  <Target Name="ValidateDesktopArchitecture" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(Platform)' == 'x86' or '$(PlatformTarget)' != 'x64' or ('$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'win-x64' and '$(RuntimeIdentifier)' != 'linux-x64')"
+           Text="Supported desktop targets are win-x64 and linux-x64." />
+  </Target>
+</Project>

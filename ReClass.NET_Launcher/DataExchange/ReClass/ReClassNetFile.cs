@@ -16,7 +16,7 @@ namespace ReClassNET.DataExchange.ReClass
 		{
 			Contract.Requires(path != null);
 
-			using (var fs = new FileStream(path, FileMode.Open))
+			using (var fs = File.OpenRead(path))
 			{
 				using (var archive = new ZipArchive(fs, ZipArchiveMode.Read))
 				{

@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using Image = Avalonia.Media.IImage;
 using ReClassNET.Controls;
 
 namespace ReClassNET.Nodes

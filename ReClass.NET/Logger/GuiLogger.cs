@@ -1,54 +1,33 @@
-﻿using System.Diagnostics.Contracts;
-using System.Windows.Forms;
-using ReClassNET.Forms;
 using System;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using ReClassNET.Forms;
 
-namespace ReClassNET.Logger
+namespace ReClassNET.Logger;
+
+public sealed class GuiLogger : BaseLogger
 {
-	/// <summary>A logger which displays messages in a form.</summary>
-	public class GuiLogger : BaseLogger
-	{
-		private readonly LogForm form;
+    private Window window;
+    private readonly ListBox entries = new();
+    public LogLevel Level { get; set; } = LogLevel.Warning;
+    public GuiLogger() => NewLogEntry += (level, text, error) =>
+    {
+        if (level < Level) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            entries.Items.Add($"{DateTime.Now:T}  {level}  {text}");
+            ShowForm();
+        });
+    };
 
-		public LogLevel Level { get; set; } = LogLevel.Warning;
-
-		public GuiLogger()
-		{
-			form = new LogForm();
-			form.FormClosing += delegate (object sender, FormClosingEventArgs e)
-			{
-				form.Clear();
-
-				form.Hide();
-
-				e.Cancel = true;
-			};
-
-			NewLogEntry += OnNewLogEntry;
-		}
-
-		private void OnNewLogEntry(LogLevel level, string message, Exception ex)
-		{
-			Contract.Requires(message != null);
-
-			if (level < Level)
-			{
-				return;
-			}
-
-			ShowForm();
-
-			form.Add(level, message, ex);
-		}
-
-		public void ShowForm()
-		{
-			if (!form.Visible)
-			{
-				form.Show();
-
-				form.BringToFront();
-			}
-		}
-	}
+    public void ShowForm()
+    {
+        if (window == null)
+        {
+            window = Dialogs.Window("Log", 760, 340, Dialogs.Panel(entries, bottom: Dialogs.Button("Clear", entries.Items.Clear)));
+            window.Closed += (_, _) => { ((DockPanel)window.Content).Children.Remove(entries); window = null; };
+        }
+        window.Show();
+        window.Activate();
+    }
 }

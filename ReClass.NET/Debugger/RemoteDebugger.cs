@@ -102,7 +102,7 @@ namespace ReClassNET.Debugger
 			}
 			catch
 			{
-				fcf.Dispose();
+				fcf.Close();
 
 				throw;
 			}

@@ -1,0 +1,25 @@
+<Project>
+  <PropertyGroup>
+    <NativeRoot>$(MSBuildThisFileDirectory)</NativeRoot>
+    <NativeRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</NativeRid>
+    <NativeRid Condition="'$(NativeRid)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">win-$(PlatformTarget)</NativeRid>
+    <NativeRid Condition="'$(NativeRid)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">linux-$(PlatformTarget)</NativeRid>
+    <NativeConfig>$(Configuration.ToLowerInvariant())</NativeConfig>
+    <NativeLibraryName Condition="'$(NativeRid)' == 'win-x64'">NativeCore.dll</NativeLibraryName>
+    <NativeLibraryName Condition="'$(NativeRid)' == 'linux-x64'">NativeCore.so</NativeLibraryName>
+    <BuildWindowsNative Condition="'$(NativeCorePath)' == '' and '$(NativeRid)' == 'win-x64' and $([MSBuild]::IsOSPlatform('Windows'))">true</BuildWindowsNative>
+    <BuildLinuxNative Condition="'$(NativeCorePath)' == '' and '$(NativeRid)' == 'linux-x64' and $([MSBuild]::IsOSPlatform('Linux'))">true</BuildLinuxNative>
+    <NativeCorePath Condition="'$(NativeCorePath)' == '' and '$(NativeRid)' == 'win-x64'">$(NativeRoot)../bin/$(Configuration)/x64/NativeCore.dll</NativeCorePath>
+    <NativeCorePath Condition="'$(NativeCorePath)' == '' and '$(NativeRid)' == 'linux-x64'">$(NativeRoot)Unix/build/$(NativeConfig)/x64/NativeCore.so</NativeCorePath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(NativeCorePath)" Condition="'$(NativeCorePath)' != ''" Link="$(NativeLibraryName)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../Dependencies/x64/symsrv.dll" Condition="'$(NativeRid)' == 'win-x64'" Link="symsrv.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildNativeCore" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'$(NativeLibraryName)' == ''" Text="Supported desktop targets are win-x64 and linux-x64." />
+    <Exec Condition="'$(BuildWindowsNative)' == 'true'" Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(NativeRoot)BuildWindows.ps1&quot; -Configuration $(Configuration)" />
+    <Exec Condition="'$(BuildLinuxNative)' == 'true'" Command="make -C &quot;$(NativeRoot)Unix&quot; out_$(NativeConfig)64" />
+    <Error Condition="!Exists('$(NativeCorePath)')" Text="Missing $(NativeLibraryName) for $(NativeRid). Cross-publishing requires -p:NativeCorePath=path-to-target-library." />
+  </Target>
+</Project>

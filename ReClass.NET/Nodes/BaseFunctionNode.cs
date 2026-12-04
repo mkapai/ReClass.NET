@@ -4,6 +4,7 @@ using System.Diagnostics.Contracts;
 using System.Drawing;
 using System.Linq;
 using ReClassNET.Controls;
+using ReClassNET.Extensions;
 using ReClassNET.Memory;
 using ReClassNET.UI;
 
@@ -30,7 +31,7 @@ namespace ReClassNET.Nodes
 			var minWidth = 26 * view.Font.Width;
 			var maxWidth = 0;
 
-			using (var brush = new SolidBrush(view.Settings.HiddenColor))
+			var brush = view.Settings.HiddenColor;
 			{
 				foreach (var instruction in Instructions)
 				{

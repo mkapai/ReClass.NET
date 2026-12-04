@@ -4,7 +4,9 @@ using System.Diagnostics.Contracts;
 using System.Drawing;
 using System.Linq;
 using System.Text;
-using System.Windows.Forms;
+using Avalonia.Controls;
+using Avalonia.Controls.Templates;
+using Avalonia.Threading;
 using ReClassNET.Debugger;
 using ReClassNET.Extensions;
 using ReClassNET.Memory;
@@ -13,7 +15,7 @@ using ReClassNET.UI;
 
 namespace ReClassNET.Forms
 {
-	public partial class FoundCodeForm : IconForm
+	public partial class FoundCodeForm : Window
 	{
 		private class FoundCodeInfo
 		{
@@ -26,6 +28,8 @@ namespace ReClassNET.Forms
 		private readonly RemoteProcess process;
 		
 		private readonly DataTable data;
+		private readonly ListBox records = new();
+		private readonly TextBox infoTextBox = new() { IsReadOnly = true, AcceptsReturn = true };
 		private volatile bool acceptNewRecords = true;
 
 		public event StopEventHandler Stop;
@@ -36,46 +40,22 @@ namespace ReClassNET.Forms
 
 			this.process = process;
 
-			InitializeComponent();
-
-			foundCodeDataGridView.AutoGenerateColumns = false;
-			infoTextBox.Font = new Font(FontFamily.GenericMonospace, infoTextBox.Font.Size);
-
-			if (trigger == HardwareBreakpointTrigger.Write)
-			{
-				Text = "Find out what writes to " + address.ToString(Constants.AddressHexFormat);
-			}
-			else
-			{
-				Text = "Find out what accesses " + address.ToString(Constants.AddressHexFormat);
-			}
-
-			bannerBox.Text = Text;
-
+			Title = $"Find {(trigger == HardwareBreakpointTrigger.Write ? "writes to" : "accesses to")} {address.ToString(Constants.AddressHexFormat)}";
+			Icon = Dialogs.AppIcon; Width = 700; Height = 560;
 			data = new DataTable();
 			data.Columns.Add("counter", typeof(int));
 			data.Columns.Add("instruction", typeof(string));
 			data.Columns.Add("info", typeof(FoundCodeInfo));
 
-			foundCodeDataGridView.DataSource = data;
+			records.ItemsSource = data.DefaultView;
+			records.ItemTemplate = new FuncDataTemplate<DataRowView>((row, _) => new TextBlock { Text = $"{row["counter"]}    {row["instruction"]}" });
+			records.SelectionChanged += foundCodeDataGridView_SelectionChanged;
+			var grid = new Grid { RowDefinitions = new RowDefinitions("*,*") };
+			grid.Children.Add(records); Grid.SetRow(infoTextBox,1); grid.Children.Add(infoTextBox);
+			Content = Dialogs.Panel(grid,bottom: Dialogs.Row(Dialogs.Button("Stop",StopRecording),
+				Dialogs.Button("Create function",() => createFunctionButton_Click(this,EventArgs.Empty)), Dialogs.Button("Close",Close)));
+			Closed += (_,_) => StopRecording();
 		}
-
-		protected override void OnLoad(EventArgs e)
-		{
-			base.OnLoad(e);
-
-			GlobalWindowManager.AddWindow(this);
-		}
-
-		protected override void OnFormClosed(FormClosedEventArgs e)
-		{
-			base.OnFormClosed(e);
-
-			GlobalWindowManager.RemoveWindow(this);
-		}
-
-		#region Event Handler
-
 		private void foundCodeDataGridView_SelectionChanged(object sender, EventArgs e)
 		{
 			var info = GetSelectedInfo();
@@ -88,6 +68,7 @@ namespace ReClassNET.Forms
 
 			for (var i = 0; i < 5; ++i)
 			{
+				if (info.Instructions[i] == null) continue;
 				var code = $"{info.Instructions[i].Address.ToString(Constants.AddressHexFormat)} - {info.Instructions[i].Instruction}";
 				if (i == 2)
 				{
@@ -135,11 +116,6 @@ namespace ReClassNET.Forms
 			infoTextBox.Text = sb.ToString();
 		}
 
-		private void FoundCodeForm_FormClosed(object sender, FormClosedEventArgs e)
-		{
-			StopRecording();
-		}
-
 		private void createFunctionButton_Click(object sender, EventArgs e)
 		{
 			var info = GetSelectedInfo();
@@ -152,7 +128,7 @@ namespace ReClassNET.Forms
 			var functionStartAddress = disassembler.RemoteGetFunctionStartAddress(process, info.DebugInfo.ExceptionAddress);
 			if (functionStartAddress.IsNull())
 			{
-				MessageBox.Show("Could not find the start of the function. Aborting.", "Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+				Program.Logger.Log(Logger.LogLevel.Warning, "Could not find the start of the function.");
 
 				return;
 			}
@@ -164,27 +140,7 @@ namespace ReClassNET.Forms
 			});
 		}
 
-		private void stopButton_Click(object sender, EventArgs e)
-		{
-			StopRecording();
-
-			stopButton.Visible = false;
-			closeButton.Visible = true;
-		}
-
-		private void closeButton_Click(object sender, EventArgs e)
-		{
-			Close();
-		}
-
-		#endregion
-
-		private FoundCodeInfo GetSelectedInfo()
-		{
-			var row = foundCodeDataGridView.SelectedRows.Cast<DataGridViewRow>().FirstOrDefault();
-			var view = row?.DataBoundItem as DataRowView;
-			return view?["info"] as FoundCodeInfo;
-		}
+		private FoundCodeInfo GetSelectedInfo() => (records.SelectedItem as DataRowView)?["info"] as FoundCodeInfo;
 
 		private void StopRecording()
 		{
@@ -204,9 +160,9 @@ namespace ReClassNET.Forms
 				return;
 			}
 
-			if (InvokeRequired)
+			if (!Dispatcher.UIThread.CheckAccess())
 			{
-				Invoke((MethodInvoker)(() => AddRecord(context)));
+				Dispatcher.UIThread.Post(() => AddRecord(context));
 
 				return;
 			}
@@ -229,7 +185,7 @@ namespace ReClassNET.Forms
 				var instructions = new DisassembledInstruction[5];
 				instructions[2] = causedByInstruction;
 				instructions[1] = disassembler.RemoteGetPreviousInstruction(process, instructions[2].Address);
-				instructions[0] = disassembler.RemoteGetPreviousInstruction(process, instructions[1].Address);
+				if (instructions[1] != null) instructions[0] = disassembler.RemoteGetPreviousInstruction(process, instructions[1].Address);
 
 				var i = 3;
 				foreach (var instruction in disassembler.RemoteDisassembleCode(process, context.Value.ExceptionAddress, 2 * Disassembler.MaximumInstructionLength, 2))

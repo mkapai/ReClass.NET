@@ -1,10 +1,10 @@
 using System;
 using System.Diagnostics.Contracts;
-using System.Drawing;
+using Icon = Avalonia.Media.Imaging.Bitmap;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
-using System.Windows.Forms;
+
 using Microsoft.Win32;
 using ReClassNET.Extensions;
 using ReClassNET.Util;
@@ -100,29 +100,13 @@ namespace ReClassNET.Native
 
 		#endregion
 
-		IntPtr INativeMethods.LoadLibrary(string fileName)
-		{
-			return LoadLibrary(fileName);
-		}
-
-		IntPtr INativeMethods.GetProcAddress(IntPtr handle, string name)
-		{
-			return GetProcAddress(handle, name);
-		}
-
-		void INativeMethods.FreeLibrary(IntPtr handle)
-		{
-			FreeLibrary(handle);
-		}
-
 		public Icon GetIconForFile(string path)
 		{
 			var shinfo = new SHFILEINFO();
 			if (!SHGetFileInfo(path, 0, ref shinfo, Marshal.SizeOf(shinfo), SHGFI_ICON | SHGFI_SMALLICON).IsNull())
 			{
-				var icon = Icon.FromHandle(shinfo.hIcon).Clone() as Icon;
-				DestroyIcon(shinfo.hIcon);
-				return icon;
+				try { return WindowsIcon.Read(shinfo.hIcon); }
+				finally { DestroyIcon(shinfo.hIcon); }
 			}
 
 			return null;
@@ -171,102 +155,10 @@ namespace ReClassNET.Native
 			}
 		}
 
-		public bool RegisterExtension(string fileExtension, string extensionId, string applicationPath, string applicationName)
-		{
-			try
-			{
-				var classesRoot = Registry.ClassesRoot;
+		public bool RegisterExtension(string extension, string id, string path, string name) =>
+			WindowsFileAssociation.RegisterExtension(extension, id, path, name);
 
-				using (var fileExtensionKey = classesRoot.CreateSubKey(fileExtension))
-				{
-					fileExtensionKey?.SetValue(string.Empty, extensionId, RegistryValueKind.String);
-				}
-
-				using (var extensionInfoKey = classesRoot.CreateSubKey(extensionId))
-				{
-					extensionInfoKey?.SetValue(string.Empty, applicationName, RegistryValueKind.String);
-
-					using (var icon = extensionInfoKey?.CreateSubKey("DefaultIcon"))
-					{
-						icon?.SetValue(string.Empty, "\"" + applicationPath + "\",0", RegistryValueKind.String);
-					}
-
-					using (var shellKey = extensionInfoKey?.CreateSubKey("shell"))
-					{
-						using (var openKey = shellKey?.CreateSubKey("open"))
-						{
-							openKey?.SetValue(string.Empty, $"&Open with {applicationName}", RegistryValueKind.String);
-
-							using (var commandKey = openKey?.CreateSubKey("command"))
-							{
-								commandKey?.SetValue(string.Empty, $"\"{applicationPath}\" \"%1\"", RegistryValueKind.String);
-							}
-						}
-					}
-				}
-
-				ShChangeNotify();
-
-				return true;
-			}
-			catch (Exception)
-			{
-				return false;
-			}
-		}
-
-		public void UnregisterExtension(string fileExtension, string extensionId)
-		{
-			try
-			{
-				var classesRoot = Registry.ClassesRoot;
-
-				classesRoot.DeleteSubKeyTree(fileExtension);
-				classesRoot.DeleteSubKeyTree(extensionId);
-
-				ShChangeNotify();
-			}
-			catch
-			{
-				// ignored
-			}
-		}
-
-		private static void ShChangeNotify()
-		{
-			try
-			{
-				SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, IntPtr.Zero, IntPtr.Zero);
-			}
-			catch
-			{
-				// ignored
-			}
-		}
-
-		public static void SetButtonShield(Button button, bool setShield)
-		{
-			Contract.Requires(button != null);
-
-			try
-			{
-				if (button.FlatStyle != FlatStyle.System)
-				{
-					button.FlatStyle = FlatStyle.System;
-				}
-
-				var h = button.Handle;
-				if (h == IntPtr.Zero)
-				{
-					return;
-				}
-
-				SendMessage(h, BCM_SETSHIELD, IntPtr.Zero, (IntPtr)(setShield ? 1 : 0));
-			}
-			catch
-			{
-				// ignored
-			}
-		}
+		public void UnregisterExtension(string extension, string id) =>
+			WindowsFileAssociation.UnregisterExtension(extension, id);
 	}
 }
