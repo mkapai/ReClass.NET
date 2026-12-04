@@ -116,6 +116,17 @@ dotnet publish ReClass.NET -c Release -r linux-x64 -o artifacts/linux-x64
 
 After transferring the Linux executable from Windows, run `chmod +x ReClass.NET` before launching it. The optional launcher expects the editor under `x64/` next to its executable.
 
+## GitHub Releases
+
+Push a version tag on the commit to release. For example:
+
+```sh
+git tag v1.3.0
+git push origin v1.3.0
+```
+
+The **Release** workflow runs the tests and builds the single executable on each target OS. After both jobs pass, it publishes `ReClass.NET.exe` and `ReClass.NET-linux-x64.tar.gz` to the GitHub Release. A tag such as `v1.3.0-beta.1` creates a prerelease. Use **Actions → Release → Run workflow** for a build-only trial.
+
 ## Videos
 
 [Youtube Playlist](https://www.youtube.com/playlist?list=PLO246BmtoITanq3ygMCL8_w0eov4D8hjk)
